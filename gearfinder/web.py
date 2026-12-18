@@ -74,6 +74,7 @@ class App:
         U.SIM_STATS = lambda iid: (W.base_stats(self.simdata, iid) if self.simdata else None)
         self.icon_path = data / "item_icons.json"
         self.verdicts_path = data / "sim_verdicts.json"   # what WoWSims said about each upgrade
+        self.weights_path = data / "sim_weights.json"     # stat weights measured in WoWSims
         self._verdict_lock = threading.Lock()
         self._owned: dict[str, list] = {}                # slug -> bag & bank gear, last read
         self._hidden_lock = threading.Lock()
@@ -494,6 +495,10 @@ class App:
             self._step("Reading your bags and bank ...")
             owned, notes = U.owned_items(self.fdb, char, inv.owned, self.cache, api,
                                          self.simdata)
+        role_ = role or G.role_for(char.cls, char.spec)
+        measured, weights_info = self._stat_weights(slug, raw, char, role_, s)
+        cfg_w = self.cfg.extra.get("weights") or {}
+        overrides = {**cfg_w, role_: {**(measured or {}), **(cfg_w.get(role_) or {})}}
         self._step("Finding upgrades ...")
 
         def progress(d, n, msg=None):
@@ -503,7 +508,7 @@ class App:
                               "First time only; they're saved for next time ...", d, n)
         def build(pool):
             res = U.find_upgrades(self.fdb, char, self.cache, market, s, role=role or None,
-                                  api=api, weight_overrides=self.cfg.extra.get("weights"),
+                                  api=api, weight_overrides=overrides,
                                   progress=progress,
                                   owned=pool, hidden=set(self.hidden_items()),
                                   pinned=self.pins(slug), have=owned)
@@ -514,6 +519,9 @@ class App:
             res["meta"]["prices"] = {"source": "Forever Profiteer" if market.available else None,
                                      "site": P.SITE, "notes": market.notes}
             res["sim_info"] = self._sim_info(char, res["role"])
+            res["weights_info"] = {**weights_info,
+                                   "standard": G.weights_for(role_, G.Ratings(s.hit_rating, s.crit_rating),
+                                                             cfg_w.get(role_), cls=char.cls)}
             self._attach_verdicts(slug, char, res)
             return res
 
@@ -613,6 +621,72 @@ class App:
         except Exception:           # icons are decoration; never fail the page over them
             log.warning("item icons failed", exc_info=True)
             res["icons"] = {}
+
+    # -- stat weights measured in WoWSims ----------------------------------------
+    # Per character, spec and metric, for the gear worn when they were measured; measured
+    # again when that gear, the WoWSims version or the spec's sim setup changes.
+    def _all_weights(self) -> dict:
+        try:
+            return json.loads(self.weights_path.read_text())
+        except (OSError, ValueError):
+            return {}
+
+    def _stat_weights(self, slug: str, raw: dict, char, role: str, s) -> tuple[dict | None, dict]:
+        """(weight overrides for this role or None, what to tell the page about them)."""
+        info = {"source": "standard", "reason": None}
+        if not s.sim_weights:
+            info["reason"] = "you chose the standard weights"
+            return None, info
+        sim = self._sim_info(char, role)
+        if not sim["available"] or sim["reason"]:
+            info["reason"] = sim["reason"] or "WoWSims isn't downloaded"
+            return None, info
+        sd, spec, metric = self.simdata, sim["spec"], sim["metric"]
+        key = f"{slug}|{spec}|{metric}"
+        sig = f"{sd.version}|{self._gear_sig({sl: it for sl, it in char.gear.items() if it})}"
+        entry = self._all_weights().get(key)
+        if not entry or entry.get("sig") != sig:
+            self._step("Measuring what each stat is worth to you in WoWSims ...")
+            simmer = W.Simmer(sd, spec, raw,
+                              items={sl: it for sl, it in char.gear.items() if it},
+                              metric=metric)
+            try:
+                m = W.measure_weights(
+                    simmer, role, G.SCHOOL_WEIGHTS.get(char.cls, {}),
+                    progress=lambda d, n: self._step(
+                        "Measuring what each stat is worth to you in WoWSims ...", d, n))
+            except (RuntimeError, ValueError, OSError) as e:
+                log.warning("stat weights for %s: %s", key, e)
+                info["reason"] = f"measuring them failed ({e})"
+                return None, info
+            finally:
+                simmer.close()
+            entry = {"sig": sig, **m}
+            with self._verdict_lock:
+                allw = self._all_weights()
+                allw[key] = entry
+                tmp = self.weights_path.with_suffix(".tmp")
+                tmp.write_text(json.dumps(allw))
+                tmp.replace(self.weights_path)
+            log.info("  stat weights for %s: %s", key, entry["per_point"])
+        ratings = G.Ratings(s.hit_rating, s.crit_rating)
+        over = G.measured_overrides(role, entry["per_point"], ratings)
+        if over is None:
+            info["reason"] = (f"{G.WEIGHT_ANCHOR.get(role, 'the main stat').replace('_', ' ').lower()} "
+                              "made no difference in the sim")
+            return None, info
+        info.update(source="wowsims", spec_label=sim["spec_label"], metric=metric,
+                    version=entry["version"], at=entry["at"], iterations=entry["iterations"])
+        return over, info
+
+    def _forget_weights(self, spec: str) -> None:
+        with self._verdict_lock:
+            allw = self._all_weights()
+            keep = {k: v for k, v in allw.items() if k.split("|")[1:2] != [spec]}
+            if keep != allw:
+                tmp = self.weights_path.with_suffix(".tmp")
+                tmp.write_text(json.dumps(keep))
+                tmp.replace(self.weights_path)
 
     def _sim_info(self, char, role: str) -> dict:
         spec = W.spec_for(char.cls, role)
@@ -1028,6 +1102,7 @@ class App:
         # sims picked under the old settings no longer hold
         self._sim_base = {k: v for k, v in self._sim_base.items() if k[1] != spec}
         self._forget_verdicts(spec)
+        self._forget_weights(spec)
         return W.sim_setup(sd, spec)
 
     # -- best in slot (Wowhead) ----------------------------------------------------

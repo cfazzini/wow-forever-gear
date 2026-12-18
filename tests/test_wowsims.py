@@ -490,3 +490,52 @@ class PrefetchTest(unittest.TestCase):
                 s.run({"HEAD": 2})                             # tried again, same error
         finally:
             W.run_batch, W._with_gear = orig
+
+
+class StatWeightTest(unittest.TestCase):
+    """Stat weights measured with one sim per stat, scaled to the standard points."""
+
+    def test_measure_weights(self):
+        # a stand-in sim: 500 DPS + 0.8 per spell damage + 0.2 per intellect + 1.0 per hit
+        per = {5: 0.8, 3: 0.2, 17: 1.0}
+
+        def batch(sd, setups, progress=None):
+            out = []
+            for st in setups:
+                bonus = (st["player"].get("bonusStats") or {}).get("stats") or []
+                dps = 500 + sum(v * per.get(i, 0) for i, v in enumerate(bonus))
+                out.append({"result": {"raidMetrics": {"parties": [{"players": [{"dps": {"avg": dps}}]}]}}})
+            return out
+        simmer = W.Simmer.__new__(W.Simmer)
+        simmer.sd, simmer.metric, simmer.gear = SimpleNamespace(version="v9"), "dps", {}
+        simmer.settings = {"player": {}}
+        orig = W.run_batch, W._with_gear
+        W.run_batch = batch
+        W._with_gear = lambda settings, gear, it: {"player": {}}
+        try:
+            m = W.measure_weights(simmer, "caster", ["NATURE"])
+        finally:
+            W.run_batch, W._with_gear = orig
+        p = m["per_point"]
+        self.assertAlmostEqual(p["SPELL_DAMAGE_DONE"], 0.8)
+        self.assertAlmostEqual(p["INTELLECT"], 0.2)
+        self.assertAlmostEqual(p["HIT_RATING"], 1.0)
+        self.assertEqual(p["SPIRIT"], 0)
+        self.assertIn("BONUS_STAT_NATURE_DAMAGE_DONE", p)
+        self.assertEqual(m["base"], 500)
+
+    def test_measured_overrides_keep_the_points_scale(self):
+        o = G.measured_overrides("caster", {"SPELL_DAMAGE_DONE": 0.8, "INTELLECT": 0.2,
+                                            "HIT_RATING": 1.0, "SPIRIT": -0.01},
+                                 G.Ratings(hit=10, crit=14))
+        self.assertEqual(o["SPELL_DAMAGE_DONE"], 1.0)          # the anchor keeps 1.0
+        self.assertEqual(o["SPELL_POWER"], 1.0)
+        self.assertEqual(o["INTELLECT"], 0.25)
+        self.assertEqual(o["SPIRIT"], 0)                       # noise below zero: nothing
+        self.assertEqual(o["hit_pct"], 12.5)                   # 1.25 per rating x 10 rating
+        w = G.weights_for("caster", G.Ratings(hit=10, crit=14), o, cls="Druid")
+        self.assertAlmostEqual(w["HIT_RATING"], 1.25)
+        self.assertAlmostEqual(w["SPELL_HIT_PCT"], 12.5)
+        self.assertIsNone(G.measured_overrides("caster", {"SPELL_DAMAGE_DONE": 0}))
+        melee = G.measured_overrides("melee_agi", {"AGILITY": 2.0, "ATTACK_POWER": 0.8})
+        self.assertEqual((melee["ATTACK_POWER"], melee["WEAPON_DPS"]), (0.4, 5.6))

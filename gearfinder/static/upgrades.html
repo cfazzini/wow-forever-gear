@@ -311,7 +311,9 @@
         <label id="metricFld" class="hidden" title="What tank upgrades are ranked by">Rank tanking by
           <select id="metric"><option value="tmi">Survival (TMI)</option><option value="tps">Threat (TPS)</option>
             <option value="dtps">Damage taken</option></select></label>
+        <label class="chk" title="One sim per stat, for your character as geared: what a point of each is worth to you. Measured again when your gear changes."><input type="checkbox" id="simW"> Stat weights measured in WoWSims</label>
         <button class="primary" id="applyBtn">Apply</button>
+        <div id="weightsBox" class="small" style="border-top:1px solid var(--line, #333);padding-top:8px;margin-top:4px"></div>
         <div id="hiddenBox" class="small" style="border-top:1px solid var(--line, #333);padding-top:8px;margin-top:4px">
           <b id="hiddenHead">Hidden items</b>
           <div class="muted">Items you've marked as not really in the game. They're left out of every suggestion, sim and plan.</div>
@@ -432,7 +434,8 @@ let selSlot = null, showAll = false;
 const save = () => store.setItem(KEY, JSON.stringify(state));
 const POST = (body) => ({method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
 const filterSettings = () => ({gold_per_hour: state.gph || "", include_raids: state.raids ? "1" : "0",
-  include_pvp: state.pvp ? "1" : "0", solo_only: state.solo ? "1" : "0", max_gold: state.maxGold || ""});
+  include_pvp: state.pvp ? "1" : "0", solo_only: state.solo ? "1" : "0", max_gold: state.maxGold || "",
+  sim_weights: state.simW === false ? "0" : "1"});
 
 function hours(h) {
   if (h == null) return "raid";
@@ -586,6 +589,7 @@ async function loadStatus() {
   $("gph").value = state.gph ?? status.settings.gold_per_hour;
   $("maxGold").value = state.maxGold ?? "";
   $("solo").checked = !!state.solo; $("raids").checked = !!state.raids; $("pvp").checked = !!state.pvp;
+  $("simW").checked = state.simW !== false;
   filterSummary();
   $("welcome").classList.toggle("hidden", !!state.slug);
 }
@@ -603,6 +607,7 @@ function readControls() {
   state.role = $("role").value; state.gph = $("gph").value; state.maxGold = $("maxGold").value;
   state.metric = $("metric").value;
   state.solo = $("solo").checked; state.raids = $("raids").checked; state.pvp = $("pvp").checked;
+  state.simW = $("simW").checked;
   save(); filterSummary();
 }
 
@@ -1333,11 +1338,34 @@ function dollMid(gear, worn, view) {
   else if (data.sim && data.sim.baseline) simLine = view === "worn" && sim ? `${sim.worn} ${metricShort(sim.metric)}` : `${data.sim.baseline.value} ${metricShort(data.sim.metric)}`;
   return `<div class="mid"><h4>${esc(data.role_label)}</h4>
     <div class="score">${esc(score)}</div>${simLine ? `<div class="muted">${esc(simLine)} in WoWSims</div>` : ""}
+    <div class="small muted" title="Open Filters to see them">${data.weights_info && data.weights_info.source === "wowsims" ? "stat weights measured in WoWSims" : "standard stat weights"}</div>
     <h4 style="margin-top:6px">Stats from gear</h4>${keys.map(line).join("") || '<span class="muted">none</span>'}</div>`;
+}
+
+// the stat weights the points use: measured in WoWSims for this gear, or the standard ones
+const DERIVED_W = new Set(["SPELL_POWER", "SPELL_HIT_RATING", "SPELL_CRIT_RATING", "HIT_PCT", "CRIT_PCT",
+  "SPELL_HIT_PCT", "SPELL_CRIT_PCT", "DODGE_PCT", "FERAL_ATTACK_POWER"]);
+function renderWeights() {
+  const el = $("weightsBox"), wi = data && data.weights_info;
+  if (!el || !wi) return;
+  const w = data.weights || {}, std = wi.standard || {};
+  if (wi.source !== "wowsims") {
+    el.innerHTML = `<b>Stat weights: standard</b><div class="muted">${wi.reason ? esc(wi.reason[0].toUpperCase() + wi.reason.slice(1)) + "." : ""}</div>`;
+    return;
+  }
+  const keys = Object.keys({...w, ...std}).filter((k) => !DERIVED_W.has(k) && ((w[k] || 0) > 0.0005 || (std[k] || 0) > 0))
+    .sort((a, b) => (w[b] || 0) - (w[a] || 0)).slice(0, 12);
+  const f = (v) => v == null ? "–" : v >= 10 ? v.toFixed(1) : v.toFixed(2);
+  el.innerHTML = `<b>Stat weights: measured in WoWSims</b>
+    <div class="muted">For ${esc(data.character.name)}'s gear as ${esc(wi.spec_label)}, by ${esc(metricShort(wi.metric))} (WoWSims ${esc(wi.version)}, ${ago(wi.at)}).
+      Points per point of each stat:</div>
+    <table class="adm-table" style="margin-top:4px"><tr><th>Stat</th><th style="text-align:right">You</th><th style="text-align:right">Standard</th></tr>
+    ${keys.map((k) => `<tr><td>${esc(statName(k))}</td><td style="text-align:right"><b>${f(w[k] || 0)}</b></td><td class="muted" style="text-align:right">${f(std[k] || 0)}</td></tr>`).join("")}</table>`;
 }
 
 let sheetItems = {};
 function renderSheet() {
+  renderWeights();
   const views = sheetViews(), view = currentView();
   $("sheetView").innerHTML = views.length > 1 ? views.map((v) => `<button aria-pressed="${v.id === view.id}" data-v="${v.id}">${esc(v.label)}</button>`).join("") : "";
   $("sheetView").classList.toggle("hidden", views.length < 2);

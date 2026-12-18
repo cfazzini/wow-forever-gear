@@ -192,6 +192,44 @@ def weights_for(role: str, ratings: Ratings | None = None,
     return out
 
 
+# The stat measured weights are scaled by, so points keep the size they have with the
+# standard weights (one point of it is worth what the standard weights say).
+WEIGHT_ANCHOR = {"caster": "SPELL_DAMAGE_DONE", "melee_str": "STRENGTH", "melee_agi": "AGILITY",
+                 "hunter": "AGILITY", "feral": "AGILITY", "tank": "STAMINA"}
+AP_PER_WEAPON_DPS = 14      # 14 attack power is one point of weapon DPS
+
+
+def measured_overrides(role: str, per_point: dict[str, float],
+                       ratings: Ratings | None = None) -> dict[str, float] | None:
+    """Weight overrides (for weights_for) from measured per-point values: scaled so the
+    role's anchor stat keeps its standard weight. None if the anchor didn't measure."""
+    ratings = ratings or Ratings()
+    anchor = WEIGHT_ANCHOR.get(role)
+    std = ROLE_WEIGHTS.get(role, {})
+    m = per_point.get(anchor) if anchor else None
+    if not m or m <= 0 or not std.get(anchor):
+        return None
+    scale = std[anchor] / m
+    out: dict[str, float] = {}
+    for k, v in per_point.items():
+        w = round(max(0.0, v * scale), 4)     # a stat can't make you worse: noise
+        if k == "HIT_RATING":
+            out["hit_pct"] = round(w * ratings.hit, 3)
+        elif k == "CRIT_RATING":
+            out["crit_pct"] = round(w * ratings.crit, 3)
+        else:
+            out[k] = w
+    if role == "caster" and "SPELL_DAMAGE_DONE" in out:
+        out["SPELL_POWER"] = out["SPELL_DAMAGE_DONE"]          # damage and healing
+    if "ATTACK_POWER" in out and role in ("melee_str", "melee_agi", "tank"):
+        out["WEAPON_DPS"] = round(out["ATTACK_POWER"] * AP_PER_WEAPON_DPS, 3)
+    if role == "feral" and "ATTACK_POWER" in out:
+        out["FERAL_ATTACK_POWER"] = out["ATTACK_POWER"]
+    if role == "hunter" and "RANGED_ATTACK_POWER" in out:
+        out["RANGED_DPS"] = round(out["RANGED_ATTACK_POWER"] * AP_PER_WEAPON_DPS, 3)
+    return out
+
+
 # -- items ----------------------------------------------------------------------
 @dataclass
 class Item:

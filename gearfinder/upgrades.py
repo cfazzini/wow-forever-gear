@@ -226,6 +226,7 @@ class Settings:
     include_pvp: bool = False
     solo_only: bool = False
     max_gold: float | None = None      # skip upgrades whose cheapest way costs more (gold)
+    sim_weights: bool = True           # stat weights measured in WoWSims, when it can
 
     @classmethod
     def from_config(cls, cfg, **over) -> "Settings":

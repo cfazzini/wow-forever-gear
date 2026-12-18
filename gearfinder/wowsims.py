@@ -764,6 +764,74 @@ def run_batch(sd: "SimData", setups: list[dict], progress=None) -> list[dict]:
     return run_local(sd.exe, setups, progress)
 
 
+# -- stat weights: what one more point of each stat is worth, measured -------------------
+# (weight key, WoWSims stat index, points added). Big enough steps to stand out from
+# the sim's noise (the fixed seed makes the runs compare closely), small enough to
+# stay near your gear (hit near its cap, say).
+_HIT, _CRIT = ("HIT_RATING", 17, 20), ("CRIT_RATING", 18, 28)
+WEIGHT_TESTS = {
+    "caster": [("SPELL_DAMAGE_DONE", 5, 100), ("INTELLECT", 3, 100), ("SPIRIT", 13, 100),
+               _HIT, _CRIT, ("MANA_REGENERATION", 31, 20), ("SPELL_PENETRATION", 12, 50)],
+    "melee_str": [("STRENGTH", 0, 50), ("AGILITY", 1, 50), ("ATTACK_POWER", 14, 100), _HIT, _CRIT],
+    "melee_agi": [("AGILITY", 1, 50), ("STRENGTH", 0, 50), ("ATTACK_POWER", 14, 100), _HIT, _CRIT],
+    "feral": [("AGILITY", 1, 50), ("STRENGTH", 0, 50), ("ATTACK_POWER", 14, 100), _HIT, _CRIT],
+    "hunter": [("AGILITY", 1, 50), ("RANGED_ATTACK_POWER", 15, 100), ("INTELLECT", 3, 100),
+               _HIT, _CRIT],
+    "tank": [("STAMINA", 2, 100), ("ARMOR", 27, 500), ("AGILITY", 1, 50), ("STRENGTH", 0, 50),
+             ("DEFENSE_SKILL_RATING", 22, 20), ("DODGE_RATING", 25, 20),
+             ("PARRY_RATING", 26, 20), ("BLOCK_VALUE", 24, 30), _HIT],
+}
+_SCHOOL_INDEX = {"ARCANE": 6, "FIRE": 7, "FROST": 8, "HOLY": 9, "NATURE": 10, "SHADOW": 11}
+
+
+def weight_tests(role: str, schools=()) -> list[tuple[str, int, float]]:
+    tests = list(WEIGHT_TESTS.get(role, []))
+    if role == "caster":
+        tests += [(f"BONUS_STAT_{sc}_DAMAGE_DONE", _SCHOOL_INDEX[sc], 100)
+                  for sc in schools if sc in _SCHOOL_INDEX]
+    return tests
+
+
+def _with_bonus(setup: dict, idx: int, amount: float) -> dict:
+    s = copy.deepcopy(setup)
+    stats = [0.0] * (idx + 1)
+    stats[idx] = float(amount)
+    s["player"]["bonusStats"] = {"stats": stats}
+    return s
+
+
+def measure_weights(simmer: "Simmer", role: str, schools=(), iterations: int = 10000,
+                    progress=None) -> dict:
+    """What one point of each stat adds to simmer.metric for this character as geared
+    ({"per_point": {weight key: metric units, + is better}, "base", ...}). One sim with
+    the gear as it is and one with each stat raised, in one batch."""
+    tests = weight_tests(role, schools)
+    if not tests:
+        raise ValueError(f"No stats to measure for {role}.")
+    base = _with_gear(simmer.settings, simmer.gear, iterations)
+    jobs = run_batch(simmer.sd, [base] + [_with_bonus(base, idx, amt) for _, idx, amt in tests],
+                     progress)
+    key, sign = METRICS[simmer.metric][0], METRICS[simmer.metric][1]
+
+    def value(job):
+        if job.get("error"):
+            return None
+        try:
+            return job["result"]["raidMetrics"]["parties"][0]["players"][0][key]["avg"]
+        except (KeyError, IndexError, TypeError):
+            return None
+    b = value(jobs[0])
+    if b is None:
+        raise RuntimeError(jobs[0].get("error") or "WoWSims gave no result for your gear.")
+    per = {}
+    for (name, _, amt), job in zip(tests, jobs[1:]):
+        v = value(job)
+        if v is not None:
+            per[name] = round((v - b) * sign / amt, 5)
+    return {"per_point": per, "base": round(b, 2), "metric": simmer.metric,
+            "iterations": iterations, "version": simmer.sd.version, "at": int(time.time())}
+
+
 class Simmer:
     def __init__(self, sd: SimData, spec: str, raw: dict, iterations: int = 5000,
                  items: dict | None = None, metric: str = "dps"):
