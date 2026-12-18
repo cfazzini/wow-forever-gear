@@ -182,6 +182,13 @@ def weights_for(role: str, ratings: Ratings | None = None,
     if w.get("crit_pct"):
         out["CRIT_RATING"] = out.get("CRIT_RATING", 0) + w["crit_pct"] / ratings.crit
         out.setdefault("SPELL_CRIT_RATING", w["crit_pct"] / ratings.crit)
+    # "+1 % crit" text (set bonuses, some older items): spell or physical, by role
+    spells = role in ("caster", "healer")
+    for kind in ("hit", "crit"):
+        pct = float(w.get(f"{kind}_pct") or 0)
+        out[f"SPELL_{kind.upper()}_PCT"] = pct if spells else 0.0
+        out[f"{kind.upper()}_PCT"] = 0.0 if spells else pct
+    out["DODGE_PCT"] = out.get("DODGE_RATING", 0) * 12     # ~12 dodge rating per 1 %
     return out
 
 
@@ -202,12 +209,21 @@ class Item:
     bonus: list | None = None       # random suffix / bonus ids (equipped items)
     enchant: int = 0                # permanent enchant id
     where: str = ""                 # equipped / bags / bank, for gear you own
+    set_id: int = 0                 # the item set it's part of (0: none)
+    set_name: str = ""
+    set_size: int = 0
+    set_items: list = field(default_factory=list)    # every piece's item id
+    # the set's bonuses: [{"count": pieces needed, "stats": scorable part, "text": all of it,
+    #                      "left": the part we can't score ("" when all of it scores)}]
+    set_bonuses: list = field(default_factory=list)
 
     def as_dict(self) -> dict:
         return {"id": self.id, "name": self.name, "quality": self.quality, "kind": self.kind,
                 "level": self.level, "req_level": self.req_level, "stats": self.stats,
                 "effects": self.effects, "unique": self.unique, "where": self.where,
-                "enchant": self.enchant, "item_class": self.item_class, "subclass": self.subclass}
+                "enchant": self.enchant, "item_class": self.item_class, "subclass": self.subclass,
+                **({"set": {"id": self.set_id, "name": self.set_name, "size": self.set_size}}
+                   if self.set_id else {})}
 
 
 def _name(v):
@@ -230,6 +246,34 @@ EQUIP_STATS = [
     (r"\+(\d+) ranged Attack Power\.", lambda m: {"RANGED_ATTACK_POWER": int(m[1])}),
     (r"Increases attack power by (\d+) in Cat, Bear, Dire Bear, and Moonkin forms only\.",
      lambda m: {"FERAL_ATTACK_POWER": int(m[1])}),
+    # healing and damage given separately (set bonuses word it two ways)
+    (r"Increases healing done by (?:spells and effects by )?up to (\d+) and damage done by "
+     r"(?:spells and effects by )?up to (\d+)(?: for all magical spells and effects)?\.",
+     lambda m: {"SPELL_HEALING_DONE": int(m[1]), "SPELL_DAMAGE_DONE": int(m[2])}),
+    # hybrid bonus (Feralheart Raiment)
+    (r"\+(\d+) Attack Power, up to (\d+) increased damage from spells, and up to (\d+) "
+     r"increased healing from spells\.",
+     lambda m: {"ATTACK_POWER": int(m[1]), "SPELL_DAMAGE_DONE": int(m[2]),
+                "SPELL_HEALING_DONE": int(m[3])}),
+    # percentages: weights_for() prices them from the role's value of 1 %
+    (r"Improves your chance to get a critical strike with spells by ([\d.]+)%\.",
+     lambda m: {"SPELL_CRIT_PCT": float(m[1])}),
+    (r"Improves your chance to get a critical strike(?: with melee attacks)? by ([\d.]+)%\.",
+     lambda m: {"CRIT_PCT": float(m[1])}),
+    (r"Improves your chance to hit with spells by ([\d.]+)%\.",
+     lambda m: {"SPELL_HIT_PCT": float(m[1])}),
+    (r"Improves your chance to hit by ([\d.]+)%\.", lambda m: {"HIT_PCT": float(m[1])}),
+    (r"Increases your chance to dodge an attack by ([\d.]+)%\.",
+     lambda m: {"DODGE_PCT": float(m[1])}),
+    (r"Increased Defense \+(\d+)\.", lambda m: {"DEFENSE_SKILL_RATING": int(m[1])}),
+    # plain stats, as set bonuses write them ("+10 Spirit.")
+    (r"\+(\d+) (Stamina|Intellect|Spirit|Agility|Strength)\.",
+     lambda m: {m[2].upper(): int(m[1])}),
+    (r"\+(\d+) Armor\.", lambda m: {"ARMOR": int(m[1])}),
+    (r"\+(\d+) All Resistances\.",
+     lambda m: {f"{r}_RESISTANCE": int(m[1]) for r in ("FIRE", "FROST", "NATURE", "SHADOW", "ARCANE")}),
+    (r"\+(\d+) (Fire|Frost|Nature|Shadow|Arcane) Resistance\.",
+     lambda m: {f"{m[2].upper()}_RESISTANCE": int(m[1])}),
 ]
 
 
@@ -275,8 +319,15 @@ def parse_item(d: dict, fallback_id: int | None = None) -> Item:
     more, effects = equip_stats(effects)
     for k, v in more.items():
         stats[k] = stats.get(k, 0) + v
-    if (p.get("set") or {}).get("item_set"):
-        effects.append(f"Part of set: {_name(p['set']['item_set'].get('name'))}")
+    st = p.get("set") or d.get("set") or {}
+    set_id, set_name, set_size, bonuses, set_items = 0, "", 0, [], []
+    if st.get("item_set"):
+        set_id = int(st["item_set"].get("id") or 0)
+        set_name = _name(st["item_set"].get("name"))
+        set_items = [int((x.get("item") or {}).get("id") or 0) for x in st.get("items") or []]
+        set_items = [i for i in set_items if i]
+        set_size = len(st.get("items") or [])
+        bonuses = set_bonuses(st.get("effects") or [])
     item_id = ((p.get("item") or {}).get("id") or d.get("id") or
                (d.get("item") or {}).get("id") or fallback_id)
     inv = (p.get("inventory_type") or d.get("inventory_type") or {}).get("type", "")
@@ -291,7 +342,73 @@ def parse_item(d: dict, fallback_id: int | None = None) -> Item:
         level=lvl if isinstance(lvl, int) else 0,
         req_level=d.get("required_level") or 0,
         stats=stats, effects=effects, unique=unique,
-        bonus=d.get("bonus_list"))
+        bonus=d.get("bonus_list"), set_id=set_id, set_name=set_name, set_size=set_size,
+        set_items=set_items, set_bonuses=bonuses)
+
+
+def set_bonuses(effects: list[dict]) -> list[dict]:
+    """Blizzard's set effects ("(3) Set: +10 Spirit.") as scorable bonuses."""
+    out = []
+    for e in effects:
+        text = re.sub(r"^(?:\(\d+\)\s*)?Set:\s*", "", e.get("display_string") or "").strip()
+        count = e.get("required_count") or 0
+        if not text or not count:
+            continue
+        stats, left = equip_stats([text])
+        out.append({"count": int(count), "stats": stats, "text": text,
+                    "left": left[0] if left else ""})
+    return sorted(out, key=lambda b: b["count"])
+
+
+def set_counts(gear) -> dict[int, int]:
+    """Pieces worn of each set (each item once: two of the same ring are one piece)."""
+    seen: dict[int, set] = {}
+    for it in (gear.values() if isinstance(gear, dict) else gear):
+        if it is not None and it.set_id:
+            seen.setdefault(it.set_id, set()).add(it.id)
+    return {k: len(v) for k, v in seen.items()}
+
+
+def active_set_bonuses(gear) -> list[tuple[int, dict]]:
+    """[(set id, bonus)] for every set bonus this gear turns on."""
+    counts = set_counts(gear)
+    bonuses: dict[int, list] = {}
+    for it in (gear.values() if isinstance(gear, dict) else gear):
+        if it is not None and it.set_id and it.set_bonuses and it.set_id not in bonuses:
+            bonuses[it.set_id] = it.set_bonuses
+    return [(sid, b) for sid, bs in bonuses.items() for b in bs if counts[sid] >= b["count"]]
+
+
+def set_score(gear, weights: dict[str, float]) -> float:
+    """What the active set bonuses are worth (the part of them we can score)."""
+    return sum(score(b["stats"], weights) for _, b in active_set_bonuses(gear))
+
+
+def set_change(before, after, weights: dict[str, float]) -> dict | None:
+    """How set bonuses change between two gear sets: {"score", "gained", "lost", "sets"}
+    (None when no bonus turns on or off)."""
+    key = lambda sid, b: (sid, b["count"])  # noqa: E731
+    was = {key(*x): x for x in active_set_bonuses(before)}
+    now = {key(*x): x for x in active_set_bonuses(after)}
+    gained = [now[k] for k in now if k not in was]
+    lost = [was[k] for k in was if k not in now]
+    if not gained and not lost:
+        return None
+    names = {}
+    for it in list(before.values()) + list(after.values()):
+        if it is not None and it.set_id:
+            names[it.set_id] = (it.set_name, it.set_size)
+    cb, ca = set_counts(before), set_counts(after)
+    fmt = lambda sid, b: {"set": names.get(sid, ("", 0))[0], "count": b["count"],  # noqa: E731
+                          "text": b["text"], "scored": not b["left"],
+                          "score": round(score(b["stats"], weights), 1)}
+    return {"score": round(sum(score(b["stats"], weights) for _, b in gained)
+                           - sum(score(b["stats"], weights) for _, b in lost), 2),
+            "gained": [fmt(*x) for x in gained], "lost": [fmt(*x) for x in lost],
+            "sets": [{"name": names[sid][0], "size": names[sid][1], "before": cb.get(sid, 0),
+                      "after": ca.get(sid, 0)}
+                     for sid in sorted(set(cb) | set(ca)) if cb.get(sid, 0) != ca.get(sid, 0)
+                     and sid in names]}
 
 
 def score(stats: dict[str, float], weights: dict[str, float], slot: str = "") -> float:

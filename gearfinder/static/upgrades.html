@@ -130,6 +130,8 @@
   .pickres .q-POOR { color: var(--q-poor); } .pickres .q-UNCOMMON { color: var(--q-uncommon); }
   .pickres .q-RARE { color: var(--q-rare); } .pickres .q-EPIC { color: var(--q-epic); } .pickres .q-LEGENDARY { color: var(--q-legendary); }
   .up .warn { font-size: 12px; color: #e0a24c; }
+  .setl { font-size: 12px; } .setl .on { color: var(--good); } .setl .off { color: var(--bad); }
+  .held { display: grid; grid-template-columns: 1fr auto; gap: 2px 14px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
   .gain.neg { color: var(--bad, #e06c6c); }
 
   /* upgrade rows */
@@ -806,6 +808,19 @@ function planGear(base) {
   return g;
 }
 
+// points for several picks together: each row's gain counts a set bonus it turns on
+// (or off) on its own, but two pieces of one set turn that bonus on only once
+function planPts(rows) {
+  let pts = rows.reduce((a, c) => a + c.gain, 0);
+  const seen = new Set();
+  for (const c of rows) for (const [list, sign] of [[(c.sets || {}).gained || [], 1], [(c.sets || {}).lost || [], -1]])
+    for (const b of list) {
+      const k = `${sign}|${b.set}|${b.count}`;
+      if (seen.has(k)) pts -= sign * b.score; else seen.add(k);
+    }
+  return pts;
+}
+
 function planBar() {
   let el = $("planBar");
   const rows = planRows();
@@ -816,7 +831,7 @@ function planBar() {
   const enHrs = withEnch ? eps.reduce((a, e) => a + (e.hours || 0), 0) : 0;
   const enGold = withEnch ? eps.reduce((a, e) => a + (e.gold || 0), 0) : 0;
   const enKnown = !withEnch || eps.every((e) => e.known);
-  const hrs = rows.reduce((a, c) => a + (c.hours || 0), 0) + enHrs, pts = rows.reduce((a, c) => a + c.gain, 0);
+  const hrs = rows.reduce((a, c) => a + (c.hours || 0), 0) + enHrs, pts = planPts(rows);
   const nRaid = rows.filter((c) => c.hours == null).length;
   // picks fighting over a slot: only the last one stays on (rings and trinkets have two)
   const per = {};
@@ -974,6 +989,7 @@ function upRow(c, i, opts = {}) {
       ${opts.top ? `<div class="label">${c.hours == null ? "Biggest on paper · raid only" : "Go for this next"}</div>` : ""}
       <div class="nm">${itemName(c.item, c.slot)}${c.bis_rank ? rankBadge(c.bis_rank, "On Wowhead's BiS list for this spec") : ""}</div>
       <div class="sub">${esc(c.slot_name)} · replaces ${c.replaces ? esc(c.replaces) : "empty slot"}</div>
+      ${setLine(c.sets)}
       <div class="how">${how}</div>
       ${(c.problems || []).length ? `<div class="warn">⚠ ${c.problems.map(esc).join(" · ")}</div>` : ""}
     </div>
@@ -981,6 +997,27 @@ function upRow(c, i, opts = {}) {
     ${eff}
     <div class="act">${simResult(c)}${c.have ? "" : planBtn(c.item.id)}${opts.pin ? `<button class="link small" data-unpin="${c.item.id}" title="Take it off your picks">Unpin</button>` : ""}<span class="muted small">details ▾</span></div>
   </div><div class="detail hidden">${detail(c)}</div>`;
+}
+
+// set bonuses an item turns on or off, under its name
+function setLine(st) {
+  if (!st) return "";
+  const short = (t) => t.length > 60 ? t.slice(0, 57) + "..." : t;
+  const b = (x, on) => `<span class="${on ? "on" : "off"}" title="${esc(x.text)}${x.scored ? "" : " (an effect the stat points can't count: WoWSims can)"}">${on ? "✦ turns on" : "✕ turns off"} ${esc(x.set)} (${x.count}): ${esc(short(x.text))}${x.score ? ` <b>${on ? "+" : "−"}${Math.abs(x.score)} pts</b>` : ""}</span>`;
+  return `<div class="setl">${[...st.gained.map((x) => b(x, true)), ...st.lost.map((x) => b(x, false))].join(" · ")}</div>`;
+}
+// upgrades on their own that fall short because they'd turn off a set bonus you have
+function heldBlock() {
+  const list = (data.set_held || []).filter((h) => !hiddenIds().has(h.item.id));
+  if (!list.length) return "";
+  return `<details class="rejected" style="margin-top:14px">
+    <summary class="muted small">Held back by set bonuses (${list.length}): upgrades on their own, but they'd turn off a set bonus you have</summary>
+    <div class="card" style="margin-top:8px;padding:0">${list.map((h) => `<div class="held">
+      <div><div class="nm">${itemName(h.item, h.slot)}</div>
+        <div class="small muted">${esc(h.slot_name)} · replaces ${h.replaces ? esc(h.replaces) : "empty slot"}</div>
+        ${setLine(h.sets)}</div>
+      <div class="small" style="text-align:right">+${h.alone} on its own<br><b class="${h.gain > 0 ? "gain" : "muted"}">${h.gain > 0 ? "+" : ""}${h.gain}</b> with the set bonus lost</div></div>`).join("")}
+    <div class="small muted" style="padding:8px 10px">Replacing several pieces of the same set loses its bonus only once, so two of these together can still be worth it. Evaluate a combination in the sim to be sure.</div></div></details>`;
 }
 
 function wireRows(el, list) {
@@ -1156,7 +1193,7 @@ function suggestPane(el) {
   const shown = showAll ? list : picks;
   const info = data.sim_info || {};
   const simNudge = !data.sim && canSim()
-    ? `<div class="card note row" style="margin-top:12px"><span>Stat points can't see procs, set bonuses or caps.</span>
+    ? `<div class="card note row" style="margin-top:12px"><span>Stat points can't see procs, caps or set bonuses that aren't plain stats.</span>
         <button class="runbtn" id="simNudge">Check the top picks in WoWSims</button><span>(${esc(info.spec_label)}, 15-40 s)</span></div>`
     : info.update && ADMIN() ? `<div class="card note row" style="margin-top:12px"><span>WoWSims can now sim ${esc(info.spec_label)}: your download is older.</span>
         <button class="runbtn" id="simUpdate">Update WoWSims</button></div>` : "";
@@ -1169,6 +1206,7 @@ function suggestPane(el) {
       : `<div class="card muted">No upgrades with these filters${state.sort === "sim" ? " that the sim agrees with" : ""}. Try including raids or raising max gold.</div>`}
     ${list.length > picks.length ? `<button class="more-btn" id="showAll">${showAll ? "Show only the best pick per slot" : `Show all ${list.length} upgrades`}</button>` : ""}
     ${rejectedBlock(simRejected())}
+    ${heldBlock()}
     ${simNudge}`;
   wireRows(el, shown); wireSort(el); wireDungeon(el); wirePicks(el);
   if ($("showAll")) $("showAll").onclick = () => { showAll = !showAll; renderPane(); };
@@ -1289,7 +1327,7 @@ function dollMid(gear, worn, view) {
   };
   const o = data.owned, sim = o.sim;
   let score = `${view === "best" ? o.best_score : o.worn_score} pts`;
-  if (view === "plan") score = `${+(o.best_score + planRows().reduce((a, c) => a + c.gain, 0)).toFixed(1)} pts`;
+  if (view === "plan") score = `${+(o.best_score + planPts(planRows())).toFixed(1)} pts`;
   let simLine = "";
   if (view === "sim" && sim) simLine = `${sim.best} ${metricShort(sim.metric)}`;
   else if (data.sim && data.sim.baseline) simLine = view === "worn" && sim ? `${sim.worn} ${metricShort(sim.metric)}` : `${data.sim.baseline.value} ${metricShort(data.sim.metric)}`;

@@ -1068,6 +1068,7 @@ class Candidate:
     replaces: str | None
     sources: list[Source]
     note: str = ""
+    sets: dict | None = None        # set bonuses it turns on or off (G.set_change)
 
     @property
     def hours(self) -> float:
@@ -1091,6 +1092,7 @@ class Candidate:
                 "hours": None if self.raid_only or not self.sources else round(self.hours, 2),
                 "raid": self.raid_only,
                 "efficiency": round(self.efficiency, 2), "note": self.note,
+                **({"sets": self.sets} if self.sets else {}),
                 "sources": [s.as_dict() for s in self.sources[:6]],
                 "score": round(G.score(self.item.stats, weights, self.slot), 1)}
 
@@ -1195,6 +1197,8 @@ def candidate_ids(fdb: ForeverDB, char: Character, listed: set[int], margin: int
     for t in ("drop", "odrop", "idrop", "rew", "vend", "rmade"):
         has_source.update(int(k) for k in fdb.t(t))
     has_source |= listed
+    # the other pieces of sets you're wearing: worth a look whatever their item level
+    set_pieces = {i for it in char.gear.values() if it is not None for i in it.set_items}
     out = []
     race_bit = 1 << (char.race_id - 1) if char.race_id else 0
     for k, row in fdb.t("item").items():
@@ -1221,15 +1225,56 @@ def candidate_ids(fdb: ForeverDB, char: Character, listed: set[int], margin: int
         floor = min((cur_ilvl.get(s, 0) for s in slots), default=0)
         if G.INV[inv] == "TWO_HAND":
             floor = min(cur_ilvl.get("MAIN_HAND", 0), floor)
-        if (ilvl or 0) < floor - margin:
+        if (ilvl or 0) < floor - margin and iid not in set_pieces:
             continue
         out.append(iid)
     return out
 
 
+def _after(gear: dict, item: G.Item, slot: str) -> dict:
+    """The gear with `item` put in `slot`, the way _item_gain() puts it there."""
+    g = dict(gear)
+    if item.kind == "TWO_HAND" and slot in ("MAIN_HAND", "OFF_HAND"):
+        g["MAIN_HAND"], g["OFF_HAND"] = item, None
+    elif slot in ("FINGER_1", "FINGER_2", "TRINKET_1", "TRINKET_2"):
+        g[slot] = item          # set_info() passes the weaker slot of the pair
+    else:
+        g[slot] = item
+    return g
+
+
+def set_info(char: Character, item: G.Item, slot: str, weights) -> dict | None:
+    """How wearing `item` in `slot` turns set bonuses on or off (G.set_change)."""
+    if not item.set_id and not any(it is not None and it.set_id for it in char.gear.values()):
+        return None
+    slot = _weaker(char, item, slot, weights)
+    return G.set_change(char.gear, _after(char.gear, item, slot), weights)
+
+
+def _weaker(char: Character, item: G.Item, slot: str, weights) -> str:
+    """For a ring or trinket: the slot of the pair it would replace (the weaker one)."""
+    if slot not in ("FINGER_1", "FINGER_2", "TRINKET_1", "TRINKET_2"):
+        return slot
+    pair = ("FINGER_1", "FINGER_2") if slot.startswith("FINGER") else ("TRINKET_1", "TRINKET_2")
+    sc = lambda sl: G.score(char.gear[sl].stats, weights, sl) if char.gear.get(sl) else 0.0  # noqa: E731
+    return pair[0] if sc(pair[0]) <= sc(pair[1]) else pair[1]
+
+
 def _gain(char: Character, item: G.Item, weights, slot: str) -> tuple[float, float, str | None,
                                                                          str]:
-    """(gain, score of what it replaces, what it replaces, note)."""
+    """(gain, score of what it replaces, what it replaces, note), counting set bonuses
+    it turns on or off."""
+    gain, base, rep_, note = _item_gain(char, item, weights, slot)
+    if math.isfinite(gain):
+        ch = set_info(char, item, slot, weights)
+        if ch:
+            gain += ch["score"]
+    return gain, base, rep_, note
+
+
+def _item_gain(char: Character, item: G.Item, weights, slot: str) -> tuple[float, float,
+                                                                              str | None, str]:
+    """(gain, score of what it replaces, what it replaces, note): the item alone."""
     sc = lambda it, sl: G.score(it.stats, weights, sl) if it else 0.0
     gear = char.gear
     new = sc(item, slot)
@@ -1381,7 +1426,37 @@ def best_set(char: Character, pool: list[G.Item], weights) -> dict[str, G.Item |
         gear["MAIN_HAND"], gear["OFF_HAND"] = best2, None
     else:
         gear["MAIN_HAND"], gear["OFF_HAND"] = bm, bo
-    return gear
+    return _with_sets(gear, worn + pool, weights, char.cls_id)
+
+
+def _with_sets(gear: dict, items: list[G.Item], weights, cls_id: int) -> dict:
+    """best_set() picks each slot on its own; a set bonus can make a weaker piece
+    worth keeping (or wearing). Swap set pieces in, one slot at a time, while the
+    whole set of gear scores higher with its bonuses counted. Weapons stay as picked."""
+    pieces = [it for it in items if it.set_id and it.set_bonuses]
+    if not pieces:
+        return gear
+
+    def total(g):
+        return (sum(G.score(it.stats, weights, sl) for sl, it in g.items() if it is not None)
+                + G.set_score(g, weights))
+    best, best_t = dict(gear), total(gear)
+    for _ in range(4):
+        improved = False
+        for it in pieces:
+            for sl in G.target_slots(it.kind, cls_id):
+                if sl in ("MAIN_HAND", "OFF_HAND") or best.get(sl) is it:
+                    continue
+                if any(x is it or (x is not None and x.id == it.id and it.unique)
+                       for x in best.values()):
+                    continue
+                trial = {**best, sl: it}
+                t = total(trial)
+                if t > best_t + 1e-6:
+                    best, best_t, improved = trial, t, True
+        if not improved:
+            break
+    return best
 
 
 def _swaps(char: Character, best: dict, weights) -> list[dict]:
@@ -1457,7 +1532,9 @@ def _pinned_rows(fdb: ForeverDB, char: Character, worn: Character, cache: ItemCa
         srcs = [] if iid in have else finder.find(iid, ah.get(iid))
         if not srcs and iid not in have:
             problems.append("no known way to get it in the game data")
-        c = Candidate(item, slot, gain, base, rep, srcs, note).as_dict(weights)
+        c = Candidate(item, slot, gain, base, rep, srcs, note,
+                      set_info(char, item, slot, weights) if math.isfinite(best[0]) else None
+                      ).as_dict(weights)
         c.update(pinned=True, extra=iid not in cand_ids, problems=problems,
                  have=(have[iid].where or "equipped") if iid in have else None)
         out.append(c)
@@ -1501,6 +1578,7 @@ def find_upgrades(fdb: ForeverDB, char: Character, cache: ItemCache, market: Mar
     unscored: set[str] = set()
     not_fetched = 0
     ups = []                        # (item, best slot result, tradeable)
+    held: list[dict] = []           # upgrades held back by a set bonus they'd break
     for iid in ids:
         d = raw.get(iid)
         if d is None:
@@ -1518,6 +1596,15 @@ def find_upgrades(fdb: ForeverDB, char: Character, cache: ItemCache, market: Mar
             if best is None or gain > best[0]:
                 best = (gain, base, rep, note, slot)
         if not best or best[0] < s.min_gain:
+            # an upgrade on its own that only falls short because it breaks a set bonus
+            if best and math.isfinite(best[0]):
+                alone = _item_gain(char, item, weights, best[4])[0]
+                ch = set_info(char, item, best[4], weights)
+                if alone >= s.min_gain and ch and ch["lost"]:
+                    held.append({"item": item.as_dict(), "slot": best[4],
+                                 "slot_name": G.SLOT_NAMES.get(best[4], best[4]),
+                                 "replaces": best[2], "alone": round(alone, 1),
+                                 "gain": round(best[0], 1), "sets": ch})
             continue
         bind = ((d.get("preview_item") or d).get("binding") or {}).get("type", "")
         ups.append((item, best, bind not in ("ON_ACQUIRE", "QUEST")))
@@ -1544,11 +1631,14 @@ def find_upgrades(fdb: ForeverDB, char: Character, cache: ItemCache, market: Mar
                 in_dungeons.append((item, slot, gain, x, srcs[0] if srcs else None))
         if not srcs:
             continue
-        cands.append(Candidate(item, slot, gain, base, rep, srcs, note))
+        cands.append(Candidate(item, slot, gain, base, rep, srcs, note,
+                               set_info(char, item, slot, weights)))
 
     cands.sort(key=lambda c: -c.efficiency)
-    total = sum(G.score(it.stats, weights, sl) for sl, it in char.gear.items())
-    worn_total = sum(G.score(it.stats, weights, sl) for sl, it in worn_char.gear.items())
+    total = (sum(G.score(it.stats, weights, sl) for sl, it in char.gear.items())
+             + G.set_score(char.gear, weights))
+    worn_total = (sum(G.score(it.stats, weights, sl) for sl, it in worn_char.gear.items())
+                  + G.set_score(worn_char.gear, weights))
     slots = []
     for sl in G.SLOTS:
         cur = char.gear.get(sl)
@@ -1582,6 +1672,7 @@ def find_upgrades(fdb: ForeverDB, char: Character, cache: ItemCache, market: Mar
                  for sl, it in worn_char.gear.items()},
         "_gear": char.gear, "_pool": owned,
         "ranked": [c.as_dict(weights) for c in cands[:60]],
+        "set_held": sorted(held, key=lambda h: -h["alone"])[:12],
         "biggest": [c.as_dict(weights) for c in sorted(cands, key=lambda c: -c.gain)[:20]],
         "slots": slots,
         "dungeons": dungeon_plan(in_dungeons, s),

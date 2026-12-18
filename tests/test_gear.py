@@ -160,6 +160,67 @@ class Gains(unittest.TestCase):
         self.assertEqual(U._gain(c, oh, self.w, "OFF_HAND")[0], -math.inf)
 
 
+    # -- set bonuses ------------------------------------------------------------------
+    def _set_piece(self, iid, name, kind, sp, ids=(101, 102, 103)):
+        bonuses = G.set_bonuses([
+            {"display_string": "(2) Set: Increases damage and healing done by magical spells "
+                               "and effects by up to 20.", "required_count": 2},
+            {"display_string": "(3) Set: Reduces the cooldown of Rebirth by 10 minutes.",
+             "required_count": 3}])
+        return G.Item(iid, name, kind=kind, stats={"SPELL_POWER": sp}, set_id=7,
+                      set_name="Feather", set_size=3, set_items=list(ids), set_bonuses=bonuses)
+
+    def test_set_bonus_text_parses(self):
+        b = G.set_bonuses([{"display_string": "(3) Set: +10 Spirit.", "required_count": 3},
+                           {"display_string": "Set: +8 All Resistances.", "required_count": 2},
+                           {"display_string": "(4) Set: Improves your chance to get a critical "
+                                              "strike with spells by 1%.", "required_count": 4},
+                           {"display_string": "(6) Set: Your finishing moves refund 5 energy.",
+                            "required_count": 6}])
+        self.assertEqual([x["count"] for x in b], [2, 3, 4, 6])
+        self.assertEqual(b[0]["stats"]["NATURE_RESISTANCE"], 8)
+        self.assertEqual(b[1]["stats"], {"SPIRIT": 10})
+        self.assertEqual(b[2]["stats"], {"SPELL_CRIT_PCT": 1.0})
+        self.assertEqual((b[3]["stats"], b[3]["left"]), ({}, "Your finishing moves refund 5 energy."))
+        hy = G.set_bonuses([{"display_string": "(2) Set: +40 Attack Power, up to 23 increased damage "
+                             "from spells, and up to 44 increased healing from spells.", "required_count": 2}])
+        self.assertEqual(hy[0]["stats"], {"ATTACK_POWER": 40, "SPELL_DAMAGE_DONE": 23,
+                                          "SPELL_HEALING_DONE": 44})
+        caster = G.weights_for("caster")
+        self.assertEqual(G.score({"SPELL_CRIT_PCT": 1}, caster), 10)   # the caster's 1 % crit
+        self.assertEqual(G.score({"CRIT_PCT": 1}, caster), 0)          # melee crit: nothing
+
+    def test_breaking_a_set_bonus_costs_it(self):
+        head, chest = self._set_piece(101, "Feather Hat", "HEAD", 10), self._set_piece(102, "Feather Vest", "CHEST", 10)
+        c = self._char({"HEAD": head, "CHEST": chest})
+        vest = G.Item(5, "Better Vest", kind="CHEST", stats={"SPELL_POWER": 25})
+        gain, *_ = U._gain(c, vest, self.w, "CHEST")
+        self.assertEqual(gain, 25 - 10 - 20)                  # +15 alone, -20 for the bonus
+        info = U.set_info(c, vest, "CHEST", self.w)
+        self.assertEqual([(x["set"], x["count"]) for x in info["lost"]], [("Feather", 2)])
+        self.assertEqual(info["sets"], [{"name": "Feather", "size": 3, "before": 2, "after": 1}])
+
+    def test_completing_a_set_bonus_counts_it(self):
+        head = self._set_piece(101, "Feather Hat", "HEAD", 10)
+        c = self._char({"HEAD": head, "CHEST": G.Item(5, "Robe", kind="CHEST", stats={"SPELL_POWER": 12})})
+        vest = self._set_piece(102, "Feather Vest", "CHEST", 8)
+        gain, *_ = U._gain(c, vest, self.w, "CHEST")
+        self.assertEqual(gain, 8 - 12 + 20)
+        info = U.set_info(c, vest, "CHEST", self.w)
+        self.assertEqual(info["gained"][0]["score"], 20)
+        # the same item twice (two of a ring) is still one piece
+        self.assertEqual(G.set_counts([head, head]), {7: 1})
+
+    def test_best_owned_set_keeps_a_set_bonus(self):
+        head, chest = self._set_piece(101, "Feather Hat", "HEAD", 10), self._set_piece(102, "Feather Vest", "CHEST", 10)
+        c = self._char({"HEAD": head, "CHEST": chest})
+        robe = G.Item(5, "Robe", kind="CHEST", stats={"SPELL_POWER": 25}, where="bags")
+        best = U.best_set(c, [robe], self.w)
+        self.assertIs(best["CHEST"], chest)                   # 10 + 20 bonus beats 25
+        robe2 = G.Item(6, "Big Robe", kind="CHEST", stats={"SPELL_POWER": 35}, where="bags")
+        self.assertIs(U.best_set(c, [robe2], self.w)["CHEST"], robe2)
+
+
 class Sources(unittest.TestCase):
     def setUp(self):
         self.fdb = ForeverDB(FDB)
