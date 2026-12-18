@@ -4,6 +4,9 @@ The site shows this list under "What's new". Newest first; each version is
 `## VERSION — DATE`, then one line per change. Lines starting "Admins:" are only shown
 to the site's admins.
 
+## 1.9.1 — 2026-12-18
+- Items that only exist in WoW Forever (Blizzard's item data doesn't have them, like Arcanoweave Cloak) are scored from WoWSims' stats. Before, they were left out of the upgrade list, or pinned ones said "can't be scored". Some characters will see new upgrades.
+
 ## 1.9.0 — 2026-12-18
 - The talents page looks like the game's: talent icons with their ranks, arrows from the talents they need, locked ones greyed out, and the game's tooltip on hover (each rank's text, the next rank, mana and cast time, and what you still need to learn it).
 

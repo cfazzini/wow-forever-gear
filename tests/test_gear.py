@@ -440,3 +440,25 @@ class VersionTest(unittest.TestCase):
         self.assertFalse(any(i["admin"] for c in everyone for i in c["items"]))
         self.assertTrue(any(i["admin"] for c in ch for i in c["items"]))
         self.assertFalse(any(i["text"].startswith("Admins:") for c in ch for i in c["items"]))
+
+
+class ItemWithoutBlizzardTest(unittest.TestCase):
+    """Forever's own items: Blizzard's item API answers 404, WoWSims has the stats."""
+
+    def setUp(self):
+        self.old = U.SIM_STATS
+        U.SIM_STATS = lambda iid: {"INTELLECT": 8, "SPELL_POWER": 16} if iid == 272411 else None
+        self.fdb = SimpleNamespace(item=lambda iid: ["Arcanoweave Cloak", 3, 60, 65, 4, 1, 16] if iid == 272411 else None)
+
+    def tearDown(self):
+        U.SIM_STATS = self.old
+
+    def test_built_from_foreverdb_and_wowsims(self):
+        it = U.item_from(self.fdb, 272411, {"_error": 404})
+        self.assertEqual((it.name, it.quality, it.kind, it.level, it.req_level),
+                         ("Arcanoweave Cloak", "RARE", "BACK", 65, 60))
+        self.assertEqual(it.stats, {"INTELLECT": 8, "SPELL_POWER": 16})
+        self.assertIsNotNone(U.item_from(self.fdb, 272411, None))   # no API keys: same
+
+    def test_unknown_everywhere(self):
+        self.assertIsNone(U.item_from(self.fdb, 1, {"_error": 404}))

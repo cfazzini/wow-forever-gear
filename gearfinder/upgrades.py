@@ -421,6 +421,23 @@ def forever_stats(item: G.Item) -> G.Item:
     return item
 
 
+def item_from(fdb: "ForeverDB", iid: int, d: dict | None) -> G.Item | None:
+    """The item from Blizzard's data (d, as ItemCache keeps it). Many of Forever's own
+    items aren't in Blizzard's item API (it answers 404): those are built from
+    ForeverDB (name, quality, slot, item level) and WoWSims' stats. None when
+    neither knows its stats."""
+    if d is not None and "_error" not in d:
+        return forever_stats(G.parse_item(d, iid))
+    st = SIM_STATS(iid) if SIM_STATS is not None else None
+    if not st:
+        return None
+    row = list(fdb.item(iid) or []) + [None] * 7
+    return G.Item(id=iid, name=row[0] or f"Item {iid}", quality=QUALITY.get(row[1], ""),
+                  kind=G.INV.get(row[6], ""), level=row[3] or 0, req_level=row[2] or 0,
+                  item_class=row[4] if row[4] is not None else -1,
+                  subclass=row[5] if row[5] is not None else -1, stats=dict(st))
+
+
 FP_MAX_ITEMS = 80         # upgrades priced on Forever Profiteer per search, at most
 FP_MAX_EXTRA = 60         # plus materials, recipes and quest items
 
@@ -1490,9 +1507,11 @@ def _pinned_rows(fdb: ForeverDB, char: Character, worn: Character, cache: ItemCa
     if api is not None:
         cache.fill(api, [i for i in ids if i not in have])
     raw = cache.get_many(ids)
-    tradeable = [i for i in ids if i not in have and raw.get(i) and "_error" not in raw[i]
-                 and ((raw[i].get("preview_item") or raw[i]).get("binding") or {}).get("type")
-                 not in ("ON_ACQUIRE", "QUEST")]
+    # Forever's own items Blizzard doesn't know: binding unknown, so ask the AH anyway
+    tradeable = [i for i in ids if i not in have
+                 and (not raw.get(i) or "_error" in raw[i]
+                      or ((raw[i].get("preview_item") or raw[i]).get("binding") or {}).get("type")
+                      not in ("ON_ACQUIRE", "QUEST"))]
     if tradeable and market.fp_markets:
         market.prefetch(tradeable)
     ah = market.listings(ids)
@@ -1503,13 +1522,11 @@ def _pinned_rows(fdb: ForeverDB, char: Character, worn: Character, cache: ItemCa
         if iid in have:
             item = have[iid]
         else:
-            d = raw.get(iid)
-            if d is not None and "_error" not in d:
-                item = forever_stats(G.parse_item(d, iid))
-            else:
+            item = item_from(fdb, iid, raw.get(iid))
+            if item is None:
                 item = G.Item(id=iid, name=row[0] if row and row[0] else f"Item {iid}",
                               quality=QUALITY.get(row[1], "") if len(row) > 1 else "")
-                problems.append("Blizzard has no stats for it, so it can't be scored")
+                problems.append("neither Blizzard nor WoWSims has stats for it, so it can't be scored")
         item.level = item.level or (row[3] if len(row) > 3 and row[3] else 0)
         item.kind = item.kind or G.INV.get(row[6] if len(row) > 6 else None, "")
         if not usable(fdb, worn, iid, min_quality=0):
@@ -1608,12 +1625,11 @@ def find_upgrades(fdb: ForeverDB, char: Character, cache: ItemCache, market: Mar
     held: list[dict] = []           # upgrades held back by a set bonus they'd break
     for iid in ids:
         d = raw.get(iid)
-        if d is None:
-            not_fetched += 1
+        item = item_from(fdb, iid, d)
+        if item is None:
+            not_fetched += d is None
             continue
-        if "_error" in d:
-            continue
-        item = forever_stats(G.parse_item(d, iid))
+        d = d if d is not None and "_error" not in d else {}
         row = fdb.item(iid) or []
         item.level = item.level or (row[3] if len(row) > 3 and row[3] else 0)
         item.kind = item.kind or G.INV.get(row[6] if len(row) > 6 else None, "")
