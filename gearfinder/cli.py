@@ -5,6 +5,7 @@
     upgrades First Last   next best upgrades (--sim to check them in WoWSims)
     bags First Last       gear in your bags and bank, and the best set from it
     addon                 install the Gear Finder Sync addon (bags and bank)
+    worker                run the shared site's sims on this computer
 """
 from __future__ import annotations
 
@@ -228,6 +229,37 @@ def cmd_invite(args):
             print("No invites yet: python -m gearfinder invite add NAME --admin")
 
 
+def cmd_worker(args):
+    """Run the shared site's sims here (a faster computer than the server)."""
+    import json
+    import os
+    from .simhub import Worker
+    saved_path = cfgm.config_dir() / "worker.json"
+    try:
+        saved = json.loads(saved_path.read_text())
+    except (OSError, ValueError):
+        saved = {}
+    server = args.server or os.getenv("GEARFINDER_SERVER") or saved.get("server")
+    key = args.key or os.getenv("GEARFINDER_WORKER_KEY") or saved.get("key")
+    if not server or not key:
+        raise SystemExit("Give the site and a worker key (Admin panel > Sim workers):\n"
+                         "  gearfinder worker --server https://gear.example.com --key KEY")
+    if not server.startswith(("https://", "http://")):
+        server = "https://" + server
+    if (args.server or args.key) and not args.no_save:
+        saved_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = saved_path.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"server": server, "key": key}))
+        tmp.chmod(0o600)
+        tmp.replace(saved_path)
+        print(f"Saved in {saved_path}: next time just run 'worker'.")
+    folder = Path(args.folder) if args.folder else cfgm.default_data_dir() / "sim-worker"
+    try:
+        Worker(server, key, folder, args.slots).run()
+    except KeyboardInterrupt:
+        print("Stopped.")
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="gearfinder", description="WoW Forever gear finder")
     p.add_argument("--config", default=None, help="config file (default: config.toml here)")
@@ -251,6 +283,14 @@ def main(argv=None):
     s.add_argument("name", nargs="*", help="the friend's name")
     s.add_argument("--admin", action="store_true", help="may update data and sim setups")
     s.set_defaults(f=cmd_invite)
+    s = sub.add_parser("worker", help="run the shared site's sims on this (faster) computer")
+    s.add_argument("--server", help="the site's address, e.g. https://gear.example.com")
+    s.add_argument("--key", help="a worker key from the site's Admin panel")
+    s.add_argument("--slots", type=int, default=None,
+                   help="sims at once (default: a quarter of the cores)")
+    s.add_argument("--folder", help="where its own copy of WoWSims goes")
+    s.add_argument("--no-save", action="store_true", help="don't remember the site and key")
+    s.set_defaults(f=cmd_worker)
     roles = ["caster", "healer", "melee_str", "melee_agi", "hunter", "feral", "tank"]
     s = sub.add_parser("upgrades", help="next best gear upgrades for a character")
     s.add_argument("name", nargs="+", help="first name and surname, e.g. Fuzz Dio")

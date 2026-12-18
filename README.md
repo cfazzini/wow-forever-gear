@@ -117,9 +117,53 @@ Everything the site keeps is in the `gearfinder-data` volume: item data, WoWSims
 characters friends import, and the invite list (`users.json`, which holds hashes only).
 To update the app, pull or copy the new code and run `docker compose up -d --build`.
 
-Sims run one at a time, and a friend who starts one while another is running waits for
-it. Your Blizzard keys and the Forever Profiteer price lookups are shared by everyone
+Sim jobs run one at a time (a friend who starts one while another is running waits for
+it); within a job the server runs a quarter of its cores' worth of sims at once
+(`GEARFINDER_SIM_THREADS` overrides). Your Blizzard keys and the Forever Profiteer price lookups are shared by everyone
 who uses the site.
+
+### Running the sims on a faster computer
+
+The site can hand its sims to another computer, such as your desktop, while it keeps
+serving the pages. The desktop connects out to the site (no ports to open, and it works
+through a Cloudflare tunnel), asks for sims, runs them with its own copy of WoWSims and
+sends back the results, which are identical to what the server would get.
+
+1. In the site's **Admin** panel, under **Sim workers**, make a worker key. It shows the
+   command to run, once.
+2. On the desktop:
+   ```
+   ./GearFinder-x86_64.AppImage worker --server https://gear.example.com --key KEY
+   ```
+   (or `python -m gearfinder worker ...` from a checkout). The first time, it downloads
+   the WoWSims version the site uses, and it does that again whenever the site updates.
+   It remembers the site and key in `~/.config/gearfinder/worker.json`, so after that
+   just run `worker`. `--slots N` sets how many sims it runs at once (default: a quarter
+   of its cores, since one sim keeps 4 or 5 busy).
+3. The Admin panel shows it as connected, with how many sims it has done.
+
+While a worker is connected, every sim goes to it. When none is (the desktop is off or
+asleep), or one stops answering partway through, the server runs the rest itself, so
+nothing waits on it. Revoking the key in the Admin panel stops that computer getting
+sims; the key can't be used to sign in or do anything else.
+
+To start the worker when you log in on the desktop, save this as
+`~/.config/systemd/user/gearfinder-worker.service` (with the AppImage's real path),
+then run `systemctl --user enable --now gearfinder-worker`:
+
+```ini
+[Unit]
+Description=Gear Finder sim worker
+After=network-online.target
+
+[Service]
+ExecStart=%h/Applications/GearFinder-x86_64.AppImage worker
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=default.target
+```
 
 ## Blizzard keys and auction prices
 

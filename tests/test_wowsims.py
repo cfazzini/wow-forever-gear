@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -383,3 +384,109 @@ class TemplateTest(unittest.TestCase):
                          ("gear", "ui/specs/mage/dps/gear_sets/preraid.gear.siml"))
         self.assertEqual(W._siml_target("ui/specs/warlock/dps/builds/destro.build.json"),
                          ("siml", "ui/specs/warlock/dps/builds/destro.siml"))
+
+
+class SimHubTest(unittest.TestCase):
+    """Sims handed to a worker on another computer, and the site taking over when
+    no worker is there or one stops answering."""
+
+    def setUp(self):
+        from gearfinder import simhub
+        self.simhub = simhub
+        self.hub = simhub.SimHub()
+        self.sd = SimpleNamespace(version="v9", exe="/nonexistent/wowsimcli")
+        self.worker = {"id": "w1", "name": "Desktop"}
+        self.local = []
+        self._orig = W.run_local
+        W.run_local = lambda exe, setups, progress=None: (
+            self.local.extend(setups) or [{"result": {"here": s["n"]}} for s in setups])
+
+    def tearDown(self):
+        W.run_local = self._orig
+
+    def _serve(self, answer, stop_after=None, info=None):
+        """A worker thread: takes sims and answers them (until stop_after batches)."""
+        def loop():
+            n = 0
+            while stop_after is None or n < stop_after:
+                got = self.hub.take(self.worker, info or {"version": "v9", "slots": 2}, "v9", wait=2)
+                if got["jobs"]:
+                    self.hub.finish(self.worker, [{"id": j["id"], **answer(j["setup"])} for j in got["jobs"]])
+                    n += 1
+        t = threading.Thread(target=loop, daemon=True)
+        t.start()
+        return t
+
+    def test_no_worker_runs_here(self):
+        out = self.hub.run_batch(self.sd, [{"n": 1}, {"n": 2}])
+        self.assertEqual([o["result"]["here"] for o in out], [1, 2])
+
+    def test_worker_runs_them_in_order(self):
+        self.hub.take(self.worker, {"version": "v9", "slots": 2}, "v9", wait=0)   # connects
+        self._serve(lambda st: {"result": {"there": st["n"]}, "stderr": ""})
+        seen = []
+        out = self.hub.run_batch(self.sd, [{"n": i} for i in range(20)],
+                                 progress=lambda d, n: seen.append(d))
+        self.assertEqual([o["result"]["there"] for o in out], list(range(20)))
+        self.assertEqual(self.local, [])
+        self.assertEqual(seen[-1], 20)
+        self.assertEqual(self.hub.status("v9")[0]["sims"], 20)
+
+    def test_worker_that_stops_is_taken_over(self):
+        self.hub.take(self.worker, {"version": "v9", "slots": 1}, "v9", wait=0)
+        self._serve(lambda st: {"result": {"there": st["n"]}}, stop_after=1,
+                    info={"version": "v9", "slots": 1})
+        old = self.simhub.ALIVE
+        self.simhub.ALIVE = 3
+        try:
+            out = self.hub.run_batch(self.sd, [{"n": i} for i in range(10)])
+        finally:
+            self.simhub.ALIVE = old
+        there = [o["result"].get("there") for o in out]
+        here = [o["result"].get("here") for o in out]
+        self.assertEqual(there[:4], [0, 1, 2, 3])                 # 4 per slot, one batch
+        self.assertEqual(here[4:], list(range(4, 10)))
+
+    def test_other_version_gets_no_sims(self):
+        got = self.hub.take(self.worker, {"version": "v8", "slots": 4}, "v9", wait=0)
+        self.assertEqual(got, {"version": "v9", "jobs": []})
+        out = self.hub.run_batch(self.sd, [{"n": 1}])            # not a usable worker
+        self.assertEqual(out[0]["result"]["here"], 1)
+
+    def test_only_the_worker_that_took_a_sim_answers_it(self):
+        self.hub.take(self.worker, {"version": "v9", "slots": 1}, "v9", wait=0)
+        res = {}
+        t = threading.Thread(target=lambda: res.update(out=self.hub.run_batch(self.sd, [{"n": 5}])))
+        t.start()
+        got = self.hub.take(self.worker, {"version": "v9", "slots": 1}, "v9", wait=2)
+        other = {"id": "w2", "name": "Other"}
+        self.assertEqual(self.hub.finish(other, [{"id": got["jobs"][0]["id"], "result": {"x": 1}}]), 0)
+        self.assertEqual(self.hub.finish(self.worker, [{"id": got["jobs"][0]["id"], "result": {"x": 2}}]), 1)
+        t.join(5)
+        self.assertEqual(res["out"][0]["result"], {"x": 2})
+
+
+class PrefetchTest(unittest.TestCase):
+    def test_prefetch_fills_the_cache_and_skips_failures(self):
+        calls = []
+
+        def batch(sd, setups, progress=None):
+            calls.append(len(setups))
+            return [{"error": "nope"} if s["n"] == 2 else
+                    {"result": {"raidMetrics": {"parties": [{"players": [{"dps": {"avg": s["n"]}}]}]}}}
+                    for s in setups]
+        s = W.Simmer.__new__(W.Simmer)
+        s.sd, s.iterations, s.metric, s.runs, s._cache = None, 10, "dps", 0, {}
+        s.settings = {"player": {}}
+        orig = W.run_batch, W._with_gear
+        W.run_batch = batch
+        W._with_gear = lambda settings, gear, it: {"n": gear["HEAD"]}
+        try:
+            s.prefetch([{"HEAD": 1}, {"HEAD": 2}, {"HEAD": 3}, {"HEAD": 1}])
+            self.assertEqual(calls, [3])                       # once, without the repeat
+            self.assertEqual(s.run({"HEAD": 3})["value"], 3)   # from the cache
+            self.assertEqual(calls, [3])
+            with self.assertRaises(RuntimeError):
+                s.run({"HEAD": 2})                             # tried again, same error
+        finally:
+            W.run_batch, W._with_gear = orig

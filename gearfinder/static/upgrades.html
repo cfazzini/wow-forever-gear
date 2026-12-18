@@ -1919,8 +1919,9 @@ $("quitBtn").onclick = async () => {
 };
 // -- admin panel (hosted mode, admins only) --------------------------------------
 let adminLink = null;     // {name, link}: a new invite, shown until the panel closes
+let adminKey = null;      // {name, key, server}: a new sim worker key, likewise
 async function openAdmin() {
-  if (!$("adminDlg").open) { adminLink = null; $("adminDlg").showModal(); }
+  if (!$("adminDlg").open) { adminLink = adminKey = null; $("adminDlg").showModal(); }
   $("adminBody").innerHTML = `<p class="muted">Loading ...</p>`;
   try { renderAdmin(await api("/api/admin")); }
   catch (e) { $("adminBody").innerHTML = `<p class="panel error">${esc(e.message)}</p>`; }
@@ -1938,9 +1939,25 @@ function renderAdmin(a) {
         <button class="danger" data-act="remove" data-id="${esc(u.id)}" data-name="${esc(u.name)}" title="Their link stops working and their hidden items and picks are deleted">Revoke</button>`}
       </td></tr>`).join("");
   const link = adminLink ? `<div class="adm-link"><span>Invite link for <b>${esc(adminLink.name)}</b>:</span>
-      <input id="admLinkText" readonly value="${esc(adminLink.link)}"><button class="primary" id="admCopy">Copy</button>
+      <input id="admLinkText" readonly value="${esc(adminLink.link)}"><button class="primary" data-copy="admLinkText">Copy</button>
       <div class="small muted" style="flex-basis:100%">Send it to them privately. It's only shown now: if it's lost, make a new link.
       ${a.public_url ? "" : " GEARFINDER_PUBLIC_URL isn't set on the server, so this link points at localhost."}</div></div>` : "";
+  const wstate = (w) => !w.connected ? '<span class="muted">offline</span>'
+    : w.matches ? '<span style="color:var(--good)">connected</span>'
+    : `<span style="color:var(--warn)">fetching WoWSims ${esc(a.sim_version || "")}</span>`;
+  const workers = (a.workers.length ? `<table class="adm-table"><tr><th>Name</th><th>Status</th><th>Computer</th><th>Sims done</th><th>Last seen</th><th></th></tr>
+    ${a.workers.map((w) => `<tr><td><b>${esc(w.name)}</b></td><td>${wstate(w)}</td>
+      <td class="muted small">${esc(w.host || "")}${w.slots ? ` · ${w.slots} at once` : ""}</td>
+      <td class="muted small">${w.sims ?? ""}</td><td class="muted small">${when(w.last_seen)}</td>
+      <td class="act"><button class="danger" data-act="wremove" data-id="${esc(w.id)}" data-name="${esc(w.name)}">Revoke</button></td></tr>`).join("")}</table>` : "")
+    + `<div class="small muted" style="margin-top:6px">${a.workers.some((w) => w.connected && w.matches)
+        ? "Sims go to the connected worker. If it stops, this server takes over."
+        : `No worker connected: this server runs the sims itself, ${a.local_sims} at a time.`}</div>`;
+  const cmd = adminKey ? `--server ${adminKey.server} --key ${adminKey.key}` : "";
+  const key = adminKey ? `<div class="adm-link"><span>Worker key for <b>${esc(adminKey.name)}</b>. On that computer, run:</span>
+      <input id="admKeyText" readonly value="${esc("./GearFinder-x86_64.AppImage worker " + cmd)}"><button class="primary" data-copy="admKeyText">Copy</button>
+      <div class="small muted" style="flex-basis:100%">or from a checkout: <code>python -m gearfinder worker ${esc(cmd)}</code>.
+      It remembers the site and key, so after that just <code>worker</code>. It's only shown now; keep it private (it can take sims, nothing else).</div></div>` : "";
   const fdb = a.foreverdb ? `ForeverDB ${esc(a.foreverdb.build)} <span class="muted">· ${Math.round(a.foreverdb.age_days)} days old</span>` : `<span class="muted">not downloaded</span>`;
   const sims = a.wowsims ? `WoWSims ${esc(a.wowsims.version)} <span class="muted">· ${a.wowsims.specs.length} specs</span>` : `<span class="muted">not installed</span>`;
   const chars = a.characters.length ? a.characters.map((c) => `<tr><td><b>${esc(c.name)}</b></td>
@@ -1955,6 +1972,13 @@ function renderAdmin(a) {
       <label class="row small" style="gap:6px"><input type="checkbox" id="admAdmin"> admin</label>
       <button class="primary">Make invite link</button></form>
     ${link}
+    <h3>Sim workers <span class="muted small">(a faster computer that runs the sims)</span></h3>
+    ${workers}
+    <form id="admWorker" class="row" style="margin-top:10px" autocomplete="off">
+      <input id="admWorkerName" placeholder="Computer's name, e.g. Desktop" maxlength="40" style="flex:1;min-width:180px">
+      <button class="primary">Make worker key</button>
+      <button type="button" id="admRefresh">Refresh</button></form>
+    ${key}
     <h3>Data</h3>
     <table class="adm-table">
       <tr><td>Item sources</td><td>${fdb}</td><td class="act"><button data-act="data" data-what="items">Update</button></td></tr>
@@ -1968,11 +1992,16 @@ function renderAdmin(a) {
     e.preventDefault();
     adminDo("/api/admin/invite", {name: $("admName").value, admin: $("admAdmin").checked}, $("admName").value.trim());
   };
-  if ($("admCopy")) $("admCopy").onclick = async () => {
-    const t = $("admLinkText");
+  $("adminBody").querySelectorAll("button[data-copy]").forEach((b) => b.onclick = async () => {
+    const t = $(b.dataset.copy);
     try { await navigator.clipboard.writeText(t.value); } catch (e) { t.select(); document.execCommand("copy"); }
-    $("admCopy").textContent = "Copied";
+    b.textContent = "Copied";
+  });
+  $("admWorker").onsubmit = (e) => {
+    e.preventDefault();
+    adminDo("/api/admin/worker", {name: $("admWorkerName").value}, $("admWorkerName").value.trim() || "Sim worker");
   };
+  $("admRefresh").onclick = openAdmin;
   $("adminBody").querySelectorAll("button[data-act]").forEach((b) => b.onclick = async () => {
     const d = b.dataset;
     if (d.act === "renew") {
@@ -1980,6 +2009,8 @@ function renderAdmin(a) {
     } else if (d.act === "admin") adminDo("/api/admin/admin", {id: d.id, admin: !!d.on});
     else if (d.act === "remove") {
       if (confirm(`Revoke ${d.name}'s invite? Their link stops working and their hidden items and picks are deleted.`)) adminDo("/api/admin/remove", {id: d.id});
+    } else if (d.act === "wremove") {
+      if (confirm(`Revoke the worker key for ${d.name}? That computer stops getting sims.`)) adminDo("/api/admin/worker_remove", {id: d.id});
     } else if (d.act === "char") {
       if (confirm(`Remove ${d.name} from the site? Anyone can import them again.`)) adminDo("/api/admin/character", {slug: d.slug});
     } else if (d.act === "data") {
@@ -1994,6 +2025,8 @@ async function adminDo(url, body, linkFor) {
   try {
     const r = await api(url, POST(body));
     if (r.link) adminLink = {name: linkFor, link: r.link};
+    if (r.key) adminKey = {name: linkFor, key: r.key, server: r.server};
+    if (url === "/api/admin/worker_remove") adminKey = null;
     else if (url === "/api/admin/remove") adminLink = null;     // it may be the link just revoked
     if (url === "/api/admin/character") await loadStatus();
     openAdmin();
@@ -2001,7 +2034,7 @@ async function adminDo(url, body, linkFor) {
 }
 $("adminBtn").onclick = openAdmin;
 $("adminClose").onclick = () => $("adminDlg").close();
-$("adminDlg").addEventListener("close", () => { adminLink = null; $("adminBody").innerHTML = ""; });
+$("adminDlg").addEventListener("close", () => { adminLink = adminKey = null; $("adminBody").innerHTML = ""; });
 
 $("applyBtn").onclick = () => { readControls(); $("filters").open = false; run(false); };
 $("role").onchange = () => { readControls(); run(false); };

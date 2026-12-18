@@ -54,6 +54,13 @@ class App:
         data = Path(cfg.data_dir)
         self.data = data
         self.users = H.Users(data) if H.enabled() else None
+        # hosted: sim workers (a faster computer that runs the sims), by key
+        self.workers = H.Users(data, "workers.json") if H.enabled() else None
+        self.hub = None
+        if self.users is not None:
+            from .simhub import SimHub
+            self.hub = SimHub()
+            W.RUNNER = self.hub
         self.fdb_path = data / "foreverdb" / "slim.json.gz"
         self.cache = U.ItemCache(data / "gear_items.sqlite")
         self.chars = data / "characters"
@@ -171,7 +178,10 @@ class App:
     def admin_info(self) -> dict:
         me = self._admin_me()
         st = self.status()
+        sd = self.simdata
         return {"me": me["id"], "users": self.users.all(), "public_url": H.public_url() or None,
+                "workers": self._workers(), "sim_version": sd.version if sd else None,
+                "local_sims": W.parallel_sims(),
                 "characters": st["characters"], "foreverdb": st["foreverdb"],
                 "wowsims": st["wowsims"], "keys": st["keys"], "prices": st["prices"]}
 
@@ -203,6 +213,28 @@ class App:
         if re.fullmatch(r"[0-9a-f]{1,32}", uid) and own.is_dir():
             shutil.rmtree(own, ignore_errors=True)     # their hidden items and picks
         return {"users": self.users.all()}
+
+    def _workers(self) -> list[dict]:
+        if self.workers is None or self.hub is None:
+            return []
+        sd = self.simdata
+        live = {w["id"]: w for w in self.hub.status(sd.version if sd else None)}
+        return [{**k, **{x: live.get(k["id"], {}).get(x) for x in
+                         ("connected", "version", "matches", "slots", "host", "sims")}}
+                for k in self.workers.all()]
+
+    def admin_worker_key(self, name: str) -> dict:
+        self._admin_me()
+        key = self.workers.add(name or "Sim worker")
+        base = H.public_url() or "http://localhost:8765"
+        return {"key": key, "server": base, "workers": self._workers()}
+
+    def admin_worker_remove(self, wid: str) -> dict:
+        self._admin_me()
+        if not self.workers.remove_id(wid):
+            raise ValueError("No such worker.")
+        self.hub.workers.pop(wid, None)
+        return {"workers": self._workers()}
 
     def admin_forget_character(self, slug: str) -> dict:
         self._admin_me()
@@ -882,6 +914,14 @@ class App:
                    "baseline": {"value": round(base_r["value"], 2), "se": base_r["se"]}}
             if not choices:
                 total = sum(len(o) + 1 for _, _, o in work)
+                batch = []
+                for sl, it, opts in work:
+                    if it.enchant:
+                        batch.append(with_enchant(simmer.gear, sl, 0))
+                    batch += [with_enchant(simmer.gear, sl, o["id"]) for o in opts
+                              if o["id"] in sd.enchants]
+                simmer.prefetch([g for g in batch if g is not None],
+                                lambda d, n: self._step("Simming enchants in WoWSims ...", d, n))
                 done, results, current_worth = 0, {}, {}
                 for sl, it, opts in work:
                     per = {}
@@ -1416,6 +1456,10 @@ def route(app: App, method: str, url: str, body: dict | None = None) -> tuple[in
         return _call(lambda: app.admin_set_admin(uid, body.get("admin") is True))
     if path == "/api/admin/remove":
         return _call(lambda: app.admin_remove(uid))
+    if path == "/api/admin/worker":
+        return _call(lambda: app.admin_worker_key(str(body.get("name") or "")))
+    if path == "/api/admin/worker_remove":
+        return _call(lambda: app.admin_worker_remove(uid))
     if path == "/api/admin/character":
         return _call(lambda: app.admin_forget_character(str(body.get("slug") or "")))
     return 404, {"error": "not found"}
@@ -1454,7 +1498,7 @@ def make_handler(app: App):
                 path = H.INVITE_PATH + "<invite>"          # never log invite tokens
             took = time.monotonic() - getattr(self, "_t0", time.monotonic())
             err = body.get("error") if isinstance(body, dict) else None
-            quiet = path.startswith(("/api/progress", "/healthz"))
+            quiet = path.startswith(("/api/progress", "/healthz", "/api/worker/"))
             level = (logging.DEBUG if quiet and code < 400 else logging.ERROR if code >= 500
                      else logging.WARNING if code in (401, 403, 413) else logging.INFO)
             log.log(level, "%s %s %s %s -> %d %.2fs%s", _who(), self._client(), self.command,
@@ -1514,6 +1558,31 @@ def make_handler(app: App):
             _ctx.user = app.users.check(self._cookie())
             return _ctx.user
 
+        def _worker(self, path: str):
+            """The sim worker on another computer: a worker key, not an invite cookie."""
+            auth = self.headers.get("Authorization") or ""
+            worker = app.workers.check(auth[7:].strip() if auth.startswith("Bearer ") else None)
+            if worker is None:
+                log.warning("sim worker with a key that doesn't work, from %s", self._client())
+                return self._send(401, {"error": "This worker key doesn't work."})
+            try:
+                n = min(int(self.headers.get("Content-Length") or 0), MAX_BODY + 1)
+            except ValueError:
+                n = 0
+            if n > MAX_BODY:
+                return self._send(413, {"error": "That's too much at once."})
+            try:
+                body = json.loads(self.rfile.read(n) or b"{}")
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                body = {}
+            body = body if isinstance(body, dict) else {}
+            sd = app.simdata
+            if path == "/api/worker/next":
+                return self._send(200, app.hub.take(worker, body, sd.version if sd else None))
+            if path == "/api/worker/done":
+                return self._send(200, {"ok": app.hub.finish(worker, body.get("results"))})
+            return self._send(404, {"error": "not found"})
+
         def do_GET(self):
             self._t0 = time.monotonic()
             try:
@@ -1572,6 +1641,8 @@ def make_handler(app: App):
                             self.headers.get("Origin"))
                 return self._send(403, {"error": "not allowed"})
             path = urlparse(self.path).path
+            if hosted and path.startswith("/api/worker/"):
+                return self._worker(path)
             if hosted:
                 user = self._signed_in()
                 if user is None:

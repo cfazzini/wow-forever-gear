@@ -25,6 +25,7 @@ import re
 import math
 import platform
 import shutil
+import os
 import subprocess
 import tempfile
 import time
@@ -195,10 +196,12 @@ def _siml_target(path: str) -> tuple[str, str]:
     return "siml", path[:-len(".build.json")] + ".siml"
 
 
-def update(folder: str | Path, log=print) -> dict:
-    """Download the latest wowsimcli and the data needed to build characters."""
+def update(folder: str | Path, log=print, tag: str | None = None) -> dict:
+    """Download wowsimcli (the latest, or release `tag`) and the data needed to build
+    characters."""
     folder = Path(folder)
-    rel = json.loads(_get(f"https://api.github.com/repos/{REPO}/releases/latest"))
+    which = f"tags/{tag}" if tag else "latest"
+    rel = json.loads(_get(f"https://api.github.com/repos/{REPO}/releases/{which}"))
     tag = rel["tag_name"]
     asset = _asset_name()
     urls = {a["name"]: a["browser_download_url"] for a in rel.get("assets", [])}
@@ -680,47 +683,119 @@ def _with_gear(settings: dict, gear: dict, iterations: int) -> dict:
 
 
 # -- running the sim --------------------------------------------------------------
+def run_job(exe: str | Path, setup: dict) -> dict:
+    """One sim: a RaidSimRequest-style setup in, {"result": wowsimcli's JSON, "stderr"}
+    or {"error": why} out. Each call has its own folder, so several can run at once.
+    The sim worker on another computer runs exactly this."""
+    work = Path(tempfile.mkdtemp(prefix="sim-"))
+    try:
+        js, siml, res_path = work / "setup.json", work / "setup.siml", work / "result.json"
+        js.write_text(json.dumps(setup))
+        out = subprocess.run([str(exe), "siml", "print", "-kind", "siml", str(js)],
+                             capture_output=True, text=True, timeout=60)
+        if out.returncode != 0:
+            return {"error": f"wowsimcli siml print failed: {out.stderr.strip()[:300]}"}
+        siml.write_text(out.stdout)
+        out = subprocess.run([str(exe), "sim", "--infile", str(siml), "--outfile", str(res_path)],
+                             capture_output=True, text=True, timeout=600)
+        if out.returncode != 0:
+            return {"error": f"wowsimcli sim failed: {out.stderr.strip()[:300]}"}
+        return {"result": _slim_result(json.loads(res_path.read_text())), "stderr": out.stderr}
+    except (OSError, ValueError, subprocess.SubprocessError) as e:
+        return {"error": f"wowsimcli: {e}"}
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def _slim_result(res: dict) -> dict:
+    """Only what Simmer reads (the full result is ~180 KB, mostly per-spell detail)."""
+    out = {k: res[k] for k in ("error", "errorResult") if res.get(k)}
+    try:
+        p = res["raidMetrics"]["parties"][0]["players"][0]
+    except (KeyError, IndexError, TypeError):
+        return out or res
+    keep = {key for key, _, _ in METRICS.values()}
+    out["raidMetrics"] = {"parties": [{"players": [{k: p[k] for k in keep if k in p}]}]}
+    return out
+
+
+def parallel_sims() -> int:
+    """How many sims to run at once here. One sim already keeps ~4-5 cores busy, so
+    this is a quarter of the cores (GEARFINDER_SIM_THREADS overrides)."""
+    raw = os.getenv("GEARFINDER_SIM_THREADS", "")
+    if raw.isdigit() and int(raw) > 0:
+        return int(raw)
+    try:
+        cores = len(os.sched_getaffinity(0))
+    except AttributeError:
+        cores = os.cpu_count() or 1
+    return max(1, cores // 4)
+
+
+def run_local(exe: str | Path, setups: list[dict], progress=None) -> list[dict]:
+    """run_job for each setup, several at a time; progress(done, total)."""
+    out: list[dict | None] = [None] * len(setups)
+    n = parallel_sims()
+    if n == 1 or len(setups) == 1:
+        for i, st in enumerate(setups):
+            out[i] = run_job(exe, st)
+            if progress:
+                progress(i + 1, len(setups))
+        return out
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    with ThreadPoolExecutor(n) as ex:
+        futs = {ex.submit(run_job, exe, st): i for i, st in enumerate(setups)}
+        for done, f in enumerate(as_completed(futs), 1):
+            out[futs[f]] = f.result()
+            if progress:
+                progress(done, len(setups))
+    return out
+
+
+# Where sims run. None: on this computer. The shared site sets a hub (simhub.SimHub)
+# that hands them to a sim worker on a faster computer when one is connected; its
+# run_batch(sd, setups, progress) returns run_job results in order.
+RUNNER = None
+
+
+def run_batch(sd: "SimData", setups: list[dict], progress=None) -> list[dict]:
+    if RUNNER is not None:
+        return RUNNER.run_batch(sd, setups, progress)
+    return run_local(sd.exe, setups, progress)
+
+
 class Simmer:
     def __init__(self, sd: SimData, spec: str, raw: dict, iterations: int = 5000,
                  items: dict | None = None, metric: str = "dps"):
         self.sd, self.spec, self.iterations = sd, spec, iterations
         self.metric = metric if metric in METRICS else "dps"
         self.settings, self.gear, self.warnings = character_settings(sd, spec, raw, items)
-        self.work = Path(tempfile.mkdtemp(prefix="sim-"))
         self.runs = 0
         self._cache: dict[str, dict] = {}
 
     def close(self):
-        shutil.rmtree(self.work, ignore_errors=True)
+        pass
 
     def better(self, a: dict, b: dict) -> float:
         """How much better result a is than b, in the metric's units (+ = better)."""
         return (a["value"] - b["value"]) * METRICS[self.metric][1]
 
-    def run(self, gear: dict) -> dict:
-        """{"value", "se", "metrics", "warnings"} for one gear set ({slot: ItemSpec})."""
-        key = json.dumps([gear.get(sl) or {} for sl in SLOT_INDEX], sort_keys=True)
-        if key in self._cache:
-            return self._cache[key]
-        s = _with_gear(self.settings, gear, self.iterations)
-        js, siml = self.work / "setup.json", self.work / "setup.siml"
-        js.write_text(json.dumps(s))
-        out = subprocess.run([str(self.sd.exe), "siml", "print", "-kind", "siml", str(js)],
-                             capture_output=True, text=True, timeout=60)
-        if out.returncode != 0:
-            raise RuntimeError(f"wowsimcli siml print failed: {out.stderr.strip()[:300]}")
-        siml.write_text(out.stdout)
-        res_path = self.work / "result.json"
-        out = subprocess.run([str(self.sd.exe), "sim", "--infile", str(siml),
-                              "--outfile", str(res_path)],
-                             capture_output=True, text=True, timeout=600)
-        if out.returncode != 0:
-            raise RuntimeError(f"wowsimcli sim failed: {out.stderr.strip()[:300]}")
-        res = json.loads(res_path.read_text())
+    @staticmethod
+    def _key(gear: dict) -> str:
+        return json.dumps([gear.get(sl) or {} for sl in SLOT_INDEX], sort_keys=True)
+
+    def _absorb(self, key: str, job: dict) -> dict:
+        """A run_job result as {"value", "se", "metrics", "warnings"} (and cached)."""
+        if job.get("error"):
+            raise RuntimeError(job["error"])
+        res = job.get("result") or {}
         err = res.get("error") or res.get("errorResult")
         if err:
             raise RuntimeError(f"WoWSims: {err.get('message') if isinstance(err, dict) else err}")
-        player = res["raidMetrics"]["parties"][0]["players"][0]
+        try:
+            player = res["raidMetrics"]["parties"][0]["players"][0]
+        except (KeyError, IndexError, TypeError):
+            raise RuntimeError("WoWSims gave back a result without the player in it.") from None
         n = max(self.iterations, 1)
         metrics = {}
         for name, (key_, _, _) in METRICS.items():
@@ -728,12 +803,40 @@ class Simmer:
             metrics[name] = {"avg": round(m.get("avg", 0.0) or 0.0, 2),
                              "se": round((m.get("stdev", 0.0) or 0.0) / n ** 0.5, 3)}
         self.runs += 1
-        warnings = [ln for ln in out.stderr.splitlines() if ln.strip()
+        warnings = [ln for ln in (job.get("stderr") or "").splitlines() if ln.strip()
                     and "no encounter" not in ln]
         r = {"value": metrics[self.metric]["avg"], "se": metrics[self.metric]["se"],
              "metrics": metrics, "warnings": warnings}
         self._cache[key] = r
         return r
+
+    def run(self, gear: dict) -> dict:
+        """{"value", "se", "metrics", "warnings"} for one gear set ({slot: ItemSpec})."""
+        key = self._key(gear)
+        if key in self._cache:
+            return self._cache[key]
+        [job] = run_batch(self.sd, [_with_gear(self.settings, gear, self.iterations)])
+        return self._absorb(key, job)
+
+    def prefetch(self, gears: list[dict], progress=None) -> None:
+        """Sim these gear sets all at once (in parallel, or on the sim worker), so the
+        run() calls that follow come from the cache. One that fails isn't cached:
+        its run() then tries again and reports the error as before."""
+        todo: dict[str, dict] = {}
+        for g in gears:
+            k = self._key(g)
+            if k not in self._cache and k not in todo:
+                todo[k] = g
+        if len(todo) < 2:
+            return
+        keys = list(todo)
+        jobs = run_batch(self.sd, [_with_gear(self.settings, todo[k], self.iterations)
+                                   for k in keys], progress)
+        for k, job in zip(keys, jobs):
+            try:
+                self._absorb(k, job)
+            except RuntimeError:
+                pass
 
     def variants(self, cand: dict, kinds: dict) -> list[tuple[str, dict]]:
         """Gear sets with the candidate in: both slots of a ring/trinket pair. The
@@ -790,33 +893,41 @@ def weapon_sets(options: list[dict], dual_wield: bool = False, max_sets: int = 4
     return sets[:max_sets]
 
 
+def _weapon_gear(simmer: Simmer, mh: dict, oh: dict | None, cur_mh: dict, cur_oh: dict,
+                 base_kinds: dict) -> dict:
+    """simmer.gear with this weapon setup in. An option with "carry": True (an upgrade
+    you don't have yet, so no enchant) gets the enchant of the weapon it replaces when
+    it fits (same handedness)."""
+    g = dict(simmer.gear)
+    spec = dict(mh["spec"])
+    if mh.get("carry") and cur_mh.get("enchant") and \
+            (mh["item"].get("kind") == TWO_KIND) == (base_kinds.get("MAIN_HAND") == TWO_KIND):
+        spec["enchant"] = cur_mh["enchant"]
+    g["MAIN_HAND"] = spec
+    if oh is None:
+        g.pop("OFF_HAND", None)
+    else:
+        ospec = dict(oh["spec"])
+        if oh.get("carry") and cur_oh.get("enchant") and \
+                oh["item"].get("kind") == base_kinds.get("OFF_HAND"):
+            ospec["enchant"] = cur_oh["enchant"]
+        g["OFF_HAND"] = ospec
+    return g
+
+
 def compare_weapons(simmer: Simmer, options: list[dict], base_kinds: dict,
                     dual_wield: bool = False, max_sets: int = 40, progress=None) -> dict:
-    """Sim each weapon setup with the rest of simmer.gear as it is. An option
-    with "carry": True (an upgrade you don't have yet, so no enchant) gets the
-    enchant of the weapon it replaces when it fits (same handedness)."""
+    """Sim each weapon setup with the rest of simmer.gear as it is."""
     sign = METRICS[simmer.metric][1]
     base = simmer.run(simmer.gear)
     cur_mh, cur_oh = simmer.gear.get("MAIN_HAND") or {}, simmer.gear.get("OFF_HAND") or {}
     sets = weapon_sets(options, dual_wield, max_sets)
+    gears = [_weapon_gear(simmer, mh, oh, cur_mh, cur_oh, base_kinds) for mh, oh in sets]
+    simmer.prefetch(gears, progress)
     out = []
-    for i, (mh, oh) in enumerate(sets, 1):
+    for i, ((mh, oh), g) in enumerate(zip(sets, gears), 1):
         if progress:
             progress(i, len(sets))
-        g = dict(simmer.gear)
-        spec = dict(mh["spec"])
-        if mh.get("carry") and cur_mh.get("enchant") and \
-                (mh["item"].get("kind") == TWO_KIND) == (base_kinds.get("MAIN_HAND") == TWO_KIND):
-            spec["enchant"] = cur_mh["enchant"]
-        g["MAIN_HAND"] = spec
-        if oh is None:
-            g.pop("OFF_HAND", None)
-        else:
-            ospec = dict(oh["spec"])
-            if oh.get("carry") and cur_oh.get("enchant") and \
-                    oh["item"].get("kind") == base_kinds.get("OFF_HAND"):
-                ospec["enchant"] = cur_oh["enchant"]
-            g["OFF_HAND"] = ospec
         r = simmer.run(g)
         gain = (r["value"] - base["value"]) * sign
         out.append({"main": mh["key"], "off": oh["key"] if oh else None,
@@ -912,6 +1023,9 @@ def optimize_owned(simmer: Simmer, start: dict, pool: list, dual_wield: bool,
         changed = False
         for group, moves in _moves(cur, pool, dual_wield, top).items():
             choice, choice_r = None, best
+            simmer.prefetch([specs({**cur, **mv}) for mv in moves
+                             if not any(it is not None and spec_of_item(simmer.sd, it)[0] is None
+                                        for it in mv.values())])
             for mv in moves:
                 trial = {**cur, **mv}
                 if any(it is not None and spec_of_item(simmer.sd, it)[0] is None
@@ -949,6 +1063,10 @@ def sim_candidates(sd: SimData, spec: str, raw: dict, char, cands: list[dict],
         if progress:
             progress(0, len(cands) + 1)
         base = simmer.run(simmer.gear)
+        simmer.prefetch([gear for c in cands
+                         if not item_spec(sd, c["item"]["id"], c["item"].get("name", ""))[1]
+                         for _, gear in simmer.variants(c, kinds)],
+                        (lambda d, n: progress(d, n + 1)) if progress else None)
         results = {}
         for i, c in enumerate(cands, 1):
             if progress:

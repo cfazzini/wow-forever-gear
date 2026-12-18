@@ -394,6 +394,8 @@ class HostedUsersTest(unittest.TestCase):
         from gearfinder import web
         app = web.App(C.Config(data_dir=self.tmp.name, profiteer=False))
         app.users = self.users
+        from gearfinder.simhub import SimHub
+        app.workers, app.hub = self.H.Users(self.tmp.name, "workers.json"), SimHub()
         boss = self.users.check(self.users.add("Boss", admin=True))
         pat = self.users.check(self.users.add("Pat"))
         call = lambda path, body=None, who=boss: self._as(web, who, lambda: web.route(
@@ -412,6 +414,15 @@ class HostedUsersTest(unittest.TestCase):
         self.assertIsNotNone(self.users.check(r["link"].rsplit("/", 1)[1]))
         self.assertEqual(call("/api/admin/admin", {"id": pat["id"], "admin": True})[0], 200)
         self.assertTrue(self.users.check(self.users.renew(pat["id"]))["admin"])
+        code, r = call("/api/admin/worker", {"name": "Desktop"})                 # sim worker key
+        self.assertEqual(code, 200)
+        wk = app.workers.check(r["key"])
+        self.assertEqual(wk["name"], "Desktop")
+        self.assertIsNone(self.users.check(r["key"]))                   # it can't sign in
+        self.assertEqual(call("/api/admin/worker", {"name": "X"}, who=pat)[0], 400)
+        self.assertEqual(call("/api/admin")[1]["workers"][0]["name"], "Desktop")
+        self.assertEqual(call("/api/admin/worker_remove", {"id": wk["id"]})[0], 200)
+        self.assertIsNone(app.workers.check(r["key"]))
         self.assertEqual(call("/api/admin/remove", {"id": boss["id"]})[0], 400)   # not yourself
         own = Path(self.tmp.name) / "users" / pat["id"]
         own.mkdir(parents=True)

@@ -39,8 +39,8 @@ def _sha(token: str) -> str:
 
 
 class Users:
-    def __init__(self, data_dir: str | Path):
-        self.path = Path(data_dir) / "users.json"
+    def __init__(self, data_dir: str | Path, filename: str = "users.json"):
+        self.path = Path(data_dir) / filename
         self._lock = threading.Lock()
         self._seen: dict[str, int] = {}     # last request per friend, since this start
 
