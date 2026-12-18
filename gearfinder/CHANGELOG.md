@@ -4,6 +4,9 @@ The site shows this list under "What's new". Newest first; each version is
 `## VERSION — DATE`, then one line per change. Lines starting "Admins:" are only shown
 to the site's admins.
 
+## 1.9.0 — 2026-12-18
+- The talents page looks like the game's: talent icons with their ranks, arrows from the talents they need, locked ones greyed out, and the game's tooltip on hover (each rank's text, the next rank, mana and cast time, and what you still need to learn it).
+
 ## 1.8.1 — 2026-12-18
 - Item icons show in the "From your bags & bank" list.
 

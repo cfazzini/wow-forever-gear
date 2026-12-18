@@ -577,3 +577,23 @@ class TalentTreeTest(unittest.TestCase):
         raw = {"profile": {"character_class": {"name": "Druid"}}}
         s, _, _ = W.character_settings(sd, "balance_druid", {**raw, "_talents": {"balance_druid": "514"}}, {})
         self.assertEqual(s["player"]["talentsString"], "514")
+
+
+class TalentTipTest(unittest.TestCase):
+    """Talent tooltips: WoWSims' text-and-formula pieces as the game's text."""
+
+    def test_formulas(self):
+        dmg = ["Deals ", {"abs": True, "n": {"fx": {"b": -421, "c": 1, "s": [{"a": [0.5, {"v": "SPS"}], "o": "*"}]}}, "p": 0},
+               " damage, ", {"n": {"a": [{"a": [{"v": "PL"}, 26], "o": "-"}, 1.5], "o": "*"}, "p": 0}, " more at your level."]
+        self.assertEqual(W.tip_text(dmg), "Deals 421 damage, 51 more at your level.")
+        self.assertEqual(W.tip_text([{"n": {"fx": {"b": 35}}, "p": 2}, "% of base mana"]), "35% of base mana")
+        self.assertEqual(W.tip_text([{"n": {"a": [{"t": 1}, 10, 4], "o": "cond"}, "p": 0}]), "4")
+
+    def test_talent_tip(self):
+        tips = {"7": {"n": "Grace", "i": "spell_x", "r": "Rank 1", "h": [[["10 Mana"], ["Instant"]]],
+                      "x": [["One"], ["Two"]]}}
+        t = W._talent_tip(tips, 7)
+        self.assertEqual(t["ranks"], ["One", "Two"])
+        self.assertEqual(t["head"], [["10 Mana", "Instant"]])
+        self.assertTrue(t["icon"].endswith("/spell_x.jpg"))
+        self.assertEqual(W._talent_tip({}, 8), {"icon": None, "ranks": [], "head": [], "kind": ""})

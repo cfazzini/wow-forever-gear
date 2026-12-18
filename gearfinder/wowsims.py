@@ -240,9 +240,14 @@ def update(folder: str | Path, log=print, tag: str | None = None) -> dict:
             except Exception:  # noqa: BLE001 - a class the sim doesn't have yet
                 continue
             trees[cls] = [[t.get("definitionId") for t in tree["talents"]] for tree in got]
-            full[cls] = slim_trees(got)
+            full[cls] = got
         (tmp / "talents.json").write_text(json.dumps(trees))
-        (tmp / TREES_FILE).write_text(json.dumps(full))
+        try:
+            tips = json.loads(_get(raw + "assets/database/tooltips.json", timeout=300)).get("spells") or {}
+        except Exception:  # noqa: BLE001 - talents still work, just without icons and text
+            tips = {}
+        (tmp / TREES_FILE).write_text(json.dumps(
+            {"format": TREES_FORMAT, "classes": {c: slim_trees(t, tips) for c, t in full.items()}}))
 
         # A spec's defaults.siml can `use` gear sets, rotations and builds from its
         # class folder, so mirror every .siml there, then let wowsimcli resolve them.
@@ -595,12 +600,89 @@ def _main_tree(grp: dict) -> str | None:
 
 # -- talent trees (for the talents page) -----------------------------------------------
 TREES_FILE = "talent_trees.json"
+TREES_FORMAT = 2                  # 2: with icons and each rank's tooltip text
+ICON_URL = "https://render.worldofwarcraft.com/classic-us/icons/56/{}.jpg"
 _trees_lock = threading.Lock()
 
+# WoWSims' tooltips.json writes numbers as little formulas (base value, spell power
+# coefficient, level, other talents' ranks). Worked out for a level 60 character
+# with no bonuses: the number the game shows before gear.
+_TIP_VARS = {"PL": 60}
 
-def slim_trees(trees: list[dict]) -> list[dict]:
+
+def _tip_num(n):
+    if isinstance(n, (int, float)):
+        return n
+    if not isinstance(n, dict):
+        return 0
+    if "fx" in n:
+        fx = n["fx"]
+        v = fx.get("b", 0) or 0
+        for sc in fx.get("s") or []:
+            v += _tip_num(sc)
+        return v
+    if "v" in n:
+        return _TIP_VARS.get(n["v"], 0)
+    if "t" in n:                      # another talent's rank: none taken
+        return 0
+    a = [_tip_num(x) for x in n.get("a") or []]
+    op = n.get("o")
+    try:
+        if op == "+": return sum(a)
+        if op == "-": return a[0] - sum(a[1:]) if len(a) > 1 else -a[0]
+        if op == "*":
+            out = 1
+            for x in a:
+                out *= x
+            return out
+        if op == "/": return a[0] / a[1] if a[1] else 0
+        if op in ("floor", "ceil", "round", "abs"):
+            return {"floor": math.floor, "ceil": math.ceil, "round": round, "abs": abs}[op](a[0])
+        if op == "min": return min(a)
+        if op == "max": return max(a)
+        if op == ">": return a[0] > a[1]
+        if op == "<": return a[0] < a[1]
+        if op == ">=": return a[0] >= a[1]
+        if op == "<=": return a[0] <= a[1]
+        if op == "==": return a[0] == a[1]
+        if op == "cond": return a[1] if a[0] else (a[2] if len(a) > 2 else 0)
+    except (IndexError, TypeError, ValueError, OverflowError):
+        return 0
+    return a[0] if a else 0
+
+
+def tip_text(parts) -> str:
+    """A tooltip line from tooltips.json (text and formula pieces) as plain text."""
+    if isinstance(parts, str):
+        return parts
+    if isinstance(parts, dict):
+        v = _tip_num(parts.get("n"))
+        v = abs(v) if parts.get("abs") else v
+        p = parts.get("p", 0) or 0
+        v = round(float(v), p)
+        return f"{v:.{p}f}".rstrip("0").rstrip(".") if p else str(int(v))
+    if isinstance(parts, list):
+        return "".join(tip_text(x) for x in parts)
+    return ""
+
+
+def _talent_tip(tips: dict, spell) -> dict:
+    t = tips.get(str(spell)) or {}
+    ranks = [tip_text(r) for r in t.get("x") or []] or ([tip_text(t["d"])] if t.get("d") else [])
+    head = []
+    for row in t.get("h") or []:
+        if isinstance(row, list):
+            cells = [tip_text(c) for c in row[:2]] + [""] * (2 - len(row[:2]))
+            if any(c.strip() for c in cells):
+                head.append(cells)
+    return {"icon": ICON_URL.format(t["i"]) if t.get("i") else None, "ranks": ranks,
+            "head": head, "kind": t.get("r") or ""}
+
+
+def slim_trees(trees: list[dict], tips: dict | None = None) -> list[dict]:
     """A class's trees from WoWSims' ui/sim/talents/trees/<class>.json, in the order
-    its talents string lists them: name, row, column, ranks and prerequisite."""
+    its talents string lists them: name, row, column, ranks and prerequisite, and
+    from tooltips.json (tips: its "spells") the icon and each rank's text."""
     out = []
     for tree in trees:
         ts = []
@@ -609,14 +691,15 @@ def slim_trees(trees: list[dict]) -> list[dict]:
             ts.append({"id": t.get("definitionId"), "name": t.get("fancyName") or t.get("fieldName"),
                        "row": loc.get("rowIdx", 0), "col": loc.get("colIdx", 0),
                        "max": t.get("maxPoints", 1), "spell": t.get("spellId"),
-                       "pre": [pre.get("rowIdx", 0), pre.get("colIdx", 0)] if pre else None})
+                       "pre": [pre.get("rowIdx", 0), pre.get("colIdx", 0)] if pre else None,
+                       **_talent_tip(tips or {}, t.get("spellId"))})
         out.append({"name": tree.get("name", ""), "bg": tree.get("backgroundUrl"), "talents": ts})
     return out
 
 
 def talent_trees(sd: "SimData", cls: str) -> list[dict]:
-    """The class's talent trees. WoWSims downloads from before the talents page don't
-    have them: those fetch them once, for the same WoWSims version."""
+    """The class's talent trees. WoWSims downloads from before the talents page (or
+    before its icons and tooltips) fetch them once, for the same WoWSims version."""
     cls = cls.lower()
     path = sd.folder / TREES_FILE
     with _trees_lock:
@@ -624,18 +707,28 @@ def talent_trees(sd: "SimData", cls: str) -> list[dict]:
             have = json.loads(path.read_text())
         except (OSError, ValueError):
             have = {}
-        if cls not in have:
+        if have.get("format") != TREES_FORMAT:
+            have = {"format": TREES_FORMAT, "classes": {}}
+        classes = have["classes"]
+        if cls not in classes:
             if cls not in sd.talents:
                 raise ValueError(f"WoWSims has no talent trees for {cls}s.")
             raw = f"https://raw.githubusercontent.com/{REPO}/{sd.version}/"
             try:
-                have[cls] = slim_trees(json.loads(_get(raw + f"ui/sim/talents/trees/{cls}.json")))
+                tips = json.loads(_get(raw + "assets/database/tooltips.json", timeout=300)).get("spells") or {}
+            except Exception:  # noqa: BLE001 - the trees still work without icons and text
+                tips = {}
+            try:
+                for c in sd.talents:      # every class at once: tooltips.json is 3 MB
+                    if c not in classes:
+                        classes[c] = slim_trees(json.loads(_get(raw + f"ui/sim/talents/trees/{c}.json")), tips)
             except Exception as e:  # noqa: BLE001
-                raise ValueError(f"Couldn't download the {cls} talent trees from WoWSims ({e}).") from None
+                if cls not in classes:
+                    raise ValueError(f"Couldn't download the {cls} talent trees from WoWSims ({e}).") from None
             tmp = path.with_suffix(".tmp")
             tmp.write_text(json.dumps(have))
             tmp.replace(path)
-        return have[cls]
+        return classes[cls]
 
 
 def check_talents(trees: list[dict], text: str, points: int) -> str:
