@@ -104,9 +104,8 @@ publishes it as `ghcr.io/cfazzini/wow-forever-gear:latest` (amd64 and arm64). In
 make a new stack and paste `deploy/dockge/compose.yaml` as its compose file. Fill in `BLIZZARD_CLIENT_ID`, `BLIZZARD_CLIENT_SECRET`,
 `BLIZZARD_REGION` and `GEARFINDER_PUBLIC_URL` in Dockge's .env editor, then Deploy. Run the
 `data` and `invite` commands above with `docker exec gearfinder python -m gearfinder ...`.
-To update, push to GitHub, wait for the workflow, then press Update in Dockge. If the
-image is private, run `docker login ghcr.io` on the server once, with a GitHub token that
-has `read:packages`.
+To update, push to GitHub, wait for the workflow, then press Update in Dockge. The image
+is public, so the server needs no GitHub login to pull it.
 
 `docker logs -f gearfinder` (or the stack's log in Dockge) shows each request with who made it,
 the visitor's address (from Cloudflare's header), how long it took and why it failed, plus
@@ -285,3 +284,7 @@ addon/GearFinderSync/    the in-game addon
 Data: [ForeverDB](https://github.com/foreverfraddons/forever-db) (GPL-3.0) and
 [WoWSims](https://github.com/wowsims/forever) (MIT) are downloaded at run time
 into `data/`.
+
+## License
+
+MIT: see [LICENSE](LICENSE).

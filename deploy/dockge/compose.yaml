@@ -2,8 +2,7 @@
 # environment values in Dockge's .env editor, then Deploy. "Update" pulls a new image.
 #
 # Image built by .github/workflows/docker-image.yml from github.com/cfazzini/wow-forever-gear.
-# A private repository's image needs a login on the server first:
-#   docker login ghcr.io   (user: your GitHub name, password: a token with read:packages)
+# The image is public: no GitHub login is needed to pull it.
 services:
   gearfinder:
     image: ghcr.io/cfazzini/wow-forever-gear:latest
