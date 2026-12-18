@@ -44,6 +44,8 @@
   .who b { font-size: 16px; }
   .who .muted { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .bar .grow { flex: 1; }
+  @media (min-width: 1240px) { .bar { flex-wrap: nowrap; } .bar > * { flex-shrink: 0; } .bar > .who { flex: 0 1 auto; }
+        .bar > .grow { flex: 1 1 0; min-width: 0; } #role { max-width: 170px; } }
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
   .seg button { border: none; border-radius: 0; background: var(--panel2); padding: 6px 14px; color: var(--muted); }
   .seg button + button { border-left: 1px solid var(--line); }
@@ -195,8 +197,11 @@
   .up .act { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 12px; }
   .detail { background: #15181d; border: 1px solid #4d4024; border-top: none; border-radius: 0 0 9px 9px;
         padding: 12px 16px; margin-top: -6px; }
-  @media (max-width: 700px) { .up { grid-template-columns: 34px minmax(0, 1fr) 80px; } .up .ic { width: 34px; height: 34px; }
-        .up .eff, .up .act { display: none; } }
+  @media (max-width: 700px) { .up { grid-template-columns: 34px minmax(0, 1fr) 80px; row-gap: 6px; } .up .ic { width: 34px; height: 34px; }
+        .up .eff { grid-column: 2; grid-row: 2; display: flex; gap: 6px; align-items: baseline; text-align: left; }
+        .up .eff .big { font-size: 13px; }
+        .up .act { grid-column: 2 / -1; grid-row: 3; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; } }
+  @media (max-width: 700px) { header { position: static; } .bar { gap: 8px 10px; padding: 8px 14px; } .spec-lab { display: none; } }
   .tag { display: inline-block; font-size: 11px; padding: 0 7px; border-radius: 4px; border: 1px solid var(--line);
          color: var(--muted); margin-right: 4px; white-space: nowrap; }
   .tag.solo { color: var(--good); border-color: #284d2f; }
@@ -346,7 +351,7 @@
       <button data-mode="eval">Evaluate</button>
     </div>
     <div class="grow"></div>
-    <label class="row hidden" id="specFld" title="Which spec to find gear for"><span class="muted">Spec</span> <select id="role"></select></label>
+    <label class="row hidden" id="specFld" title="Which spec to find gear for"><span class="muted spec-lab">Spec</span> <select id="role" aria-label="Spec"></select></label>
     <details class="pop hidden" id="filters">
       <summary id="filterSum">Filters</summary>
       <div class="menu">
@@ -377,11 +382,11 @@
         </form>
         <div class="chips" id="recent"></div>
         <button id="refreshBtn" class="hidden">Re-import this character from Blizzard</button>
+        <button class="link small" id="quitBtn" title="Stop the gear finder (closing the tab leaves it running)" style="justify-self:start">Stop the gear finder</button>
       </div>
     </details>
     <button class="small" id="newsBtn" title="The version running and what changed">What's new</button>
     <button class="small hidden" id="adminBtn" title="Invites, data updates and characters on this site">Admin</button>
-    <button class="link small" id="quitBtn" title="Stop the gear finder (closing the tab leaves it running)">Stop</button>
   </div>
 </header>
 <dialog id="newsDlg" aria-labelledby="newsTitle">
@@ -1603,7 +1608,7 @@ addEventListener("scroll", hideTip, {passive: true});
 
 // -- evaluate -------------------------------------------------------------------------------------
 const EVAL = [
-  {id: "sim", label: "Sim my gear"},
+  {id: "sim", label: "Sim upgrades"},
   {id: "weapons", label: "Weapons"},
   {id: "bis", label: "BiS list"},
   {id: "enchants", label: "Enchants"},

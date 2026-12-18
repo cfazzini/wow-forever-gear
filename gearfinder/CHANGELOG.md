@@ -4,6 +4,11 @@ The site shows this list under "What's new". Newest first; each version is
 `## VERSION — DATE`, then one line per change. Lines starting "Admins:" are only shown
 to the site's admins.
 
+## 1.10.0 — 2026-12-18
+- On phones, every upgrade shows its effort and its Sim, "+ Plan" and details buttons (before, they were hidden), and the top bar scrolls away instead of covering a quarter of the screen.
+- The top bar fits on one line on most screens. Sign out (or Stop) is now in the "Switch character" menu.
+- Evaluate's "Sim my gear" tab is now "Sim upgrades", so it isn't mixed up with "Sim this gear" under the gear sheet.
+
 ## 1.9.1 — 2026-12-18
 - Items that only exist in WoW Forever (Blizzard's item data doesn't have them, like Arcanoweave Cloak) are scored from WoWSims' stats. Before, they were left out of the upgrade list, or pinned ones said "can't be scored". Some characters will see new upgrades.
 
