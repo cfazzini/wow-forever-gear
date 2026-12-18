@@ -1,0 +1,17 @@
+# never in the image: your keys, your data, build output
+config.toml
+.env
+data/
+dist/
+build/
+.venv/
+packaging/
+tests/
+**/__pycache__/
+*.pyc
+.git/
+.github/
+deploy/
+.env.example
+docker-compose.yml
+Dockerfile

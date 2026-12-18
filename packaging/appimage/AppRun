@@ -1,0 +1,17 @@
+#!/bin/sh
+# Gear Finder AppImage entry point.
+#   no arguments      open the gear finder window (no web server, no network port)
+#   anything else     the command line, e.g.:  GearFinder.AppImage upgrades Fuzz Dio
+# Settings: ~/.config/gearfinder/config.toml   Data: ~/.local/share/gearfinder
+HERE="$(dirname "$(readlink -f "$0")")"
+export GEARFINDER_APP=1
+export GEARFINDER_ROOT="$HERE/usr/app"
+[ $# -eq 0 ] && set -- desktop
+# -I: ignore the user's PYTHON* variables and site-packages; -B: the bundle is read-only
+exec "$HERE/usr/python/bin/python3" -I -B -c '
+import os, sys
+sys.path.insert(0, os.environ["GEARFINDER_ROOT"])
+sys.argv[0] = "gearfinder"
+from gearfinder.cli import main
+main()
+' "$@"

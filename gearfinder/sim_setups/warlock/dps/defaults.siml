@@ -1,0 +1,6 @@
+siml 1
+spec warlock
+use "builds/demo_fire_brand.siml"
+
+// Not shipped by WoWSims Forever: its default build, Demo (Fire Brand), which holds
+// the talents, demons, consumables, buffs and rotation.

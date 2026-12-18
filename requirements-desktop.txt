@@ -1,0 +1,5 @@
+# The desktop window (gearfinder desktop / the AppImage): pywebview on Qt WebEngine.
+pywebview==6.2.1
+PyQt6==6.12.1
+PyQt6-WebEngine==6.140.1
+QtPy==2.4.3

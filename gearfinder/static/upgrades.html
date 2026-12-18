@@ -1,0 +1,1906 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gear Upgrade Finder · WoW Forever</title>
+<style>
+  :root {
+    --bg: #111317; --panel: #1a1d23; --panel2: #20242b; --line: #2c313a;
+    --text: #e6e8eb; --muted: #9aa3ae; --accent: #e0b44c; --good: #57c46a; --warn: #e3a33b;
+    --bad: #e26a5a;
+    --q-poor: #9d9d9d; --q-common: #e6e8eb; --q-uncommon: #4fd65f; --q-rare: #4ea5ff;
+    --q-epic: #c27dff; --q-legendary: #ff9f45;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: var(--accent); }
+  input, select, button { font: inherit; color: var(--text); background: var(--panel2);
+          border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
+  input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); color: #1b1606; border-color: var(--accent); font-weight: 600; }
+  button.link { background: none; border: none; padding: 0; color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  .hidden { display: none !important; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .gain { color: var(--good); font-weight: 600; }
+  .sim-up { color: var(--good); } .sim-down { color: var(--bad); }
+  .have { color: var(--good); }
+  .q-POOR { color: var(--q-poor); } .q-COMMON { color: var(--q-common); }
+  .q-UNCOMMON { color: var(--q-uncommon); } .q-RARE { color: var(--q-rare); }
+  .q-EPIC { color: var(--q-epic); } .q-LEGENDARY { color: var(--q-legendary); }
+
+  /* top bar */
+  header { position: sticky; top: 0; z-index: 20; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .bar { max-width: 1320px; margin: 0 auto; padding: 10px 20px; display: flex; gap: 14px;
+         align-items: center; flex-wrap: wrap; }
+  .brand { font-weight: 650; font-size: 15px; white-space: nowrap; }
+  .brand span { color: var(--accent); }
+  .who { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+  .who b { font-size: 16px; }
+  .who .muted { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bar .grow { flex: 1; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { border: none; border-radius: 0; background: var(--panel2); padding: 6px 14px; color: var(--muted); }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button[aria-pressed="true"] { background: #3a3120; color: var(--accent); }
+  .seg.big button { padding: 8px 18px; font-weight: 600; }
+  .pop { position: relative; }
+  .pop > summary { list-style: none; cursor: pointer; border: 1px solid var(--line); border-radius: 6px;
+         padding: 6px 10px; background: var(--panel2); white-space: nowrap; }
+  .pop > summary::-webkit-details-marker { display: none; }
+  .pop[open] > summary { border-color: var(--accent); }
+  .pop .menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; width: 330px;
+         background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px;
+         box-shadow: 0 10px 30px #000a; display: grid; gap: 10px; }
+  .pop .menu label { display: flex; justify-content: space-between; align-items: center; gap: 10px; color: var(--muted); }
+  .pop .menu label input[type=number] { width: 100px; }
+  .pop .menu .chk { justify-content: flex-start; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { font-size: 12px; padding: 3px 10px; border-radius: 99px; }
+
+  main { max-width: 1320px; margin: 0 auto; padding: 18px 20px 60px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
+  .panel + .panel { margin-top: 14px; }
+  .error { border-color: #5c2a24; background: #2a1513; color: #f2b8b0; margin-bottom: 14px; }
+  .banner { border-color: #5a4520; background: #241d10; margin-bottom: 14px; }
+  .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: 22px; z-index: 60;
+         background: #1f2229; border: 1px solid #4d4024; border-radius: 10px; padding: 10px 16px;
+         display: flex; gap: 12px; align-items: center; box-shadow: 0 10px 30px #000c; }
+  .spin { width: 16px; height: 16px; border: 2px solid var(--line); border-top-color: var(--accent);
+          border-radius: 50%; animation: spin .8s linear infinite; flex: none; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  progress { width: 180px; accent-color: var(--accent); }
+
+  /* welcome */
+  .welcome { max-width: 560px; margin: 60px auto; text-align: center; }
+  .welcome h2 { margin: 0 0 6px; }
+  .welcome form { display: flex; gap: 8px; justify-content: center; margin-top: 16px; flex-wrap: wrap; }
+  .welcome input { width: 280px; }
+
+  /* layout */
+  .layout { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 20px; align-items: start; }
+  .side { position: sticky; top: 76px; }
+  @media (max-width: 980px) { .layout { grid-template-columns: 1fr; } .side { position: static; } }
+
+  /* gear sheet */
+  .doll { padding: 12px; border-radius: 10px; border: 1px solid #3b3322;
+          background: radial-gradient(ellipse at center, #2a2418 0%, #15171c 75%); }
+  .doll .grid { display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px; gap: 6px 10px; }
+  .doll .col { display: flex; flex-direction: column; gap: 6px; }
+  .doll .weap { display: flex; justify-content: center; gap: 10px; margin-top: 10px; }
+  .ds { position: relative; width: 48px; height: 48px; padding: 0; border-radius: 7px; border: 2px solid #555;
+        background: #0c0d10 center/cover no-repeat; box-shadow: inset 0 0 6px #000; }
+  .ds.empty { border-color: #2c313a; background-color: #101216; }
+  .ds .lt { position: absolute; inset: 0; display: grid; place-items: center; font-size: 9px;
+        color: #59606b; text-transform: uppercase; letter-spacing: .4px; }
+  .ds.q-POOR { border-color: var(--q-poor); } .ds.q-COMMON { border-color: #c9ccd0; }
+  .ds.q-UNCOMMON { border-color: var(--q-uncommon); } .ds.q-RARE { border-color: var(--q-rare); }
+  .ds.q-EPIC { border-color: var(--q-epic); } .ds.q-LEGENDARY { border-color: var(--q-legendary); }
+  .ds .ds-up { position: absolute; right: -9px; bottom: -7px; font-size: 10px; line-height: 1; font-weight: 700;
+        background: #183a1f; color: var(--good); border: 1px solid #2f6a3a; border-radius: 99px; padding: 2px 4px; }
+  .ds.fake { opacity: .35; cursor: default; }
+  .ds.changed { box-shadow: 0 0 0 2px var(--accent), 0 0 10px rgba(224,180,76,.5); }
+  .ds.sel { outline: 2px solid #fff; outline-offset: 2px; }
+  .ds:hover:not(.fake) { filter: brightness(1.2); }
+  .doll .mid { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: 8px;
+        background: rgba(0,0,0,.35); border: 1px solid #2f2a1e; font-size: 12px; align-self: start; }
+  .doll .mid h4 { margin: 0; font-size: 11px; color: var(--accent); text-transform: uppercase; letter-spacing: .8px; }
+  .doll .mid .score { font-size: 20px; font-weight: 650; }
+  .doll .mid .st { display: flex; justify-content: space-between; gap: 6px; }
+  .doll .mid .st b { font-variant-numeric: tabular-nums; }
+  .doll .mid .d { font-size: 11px; margin-left: 3px; }
+  .side .viewseg { display: flex; margin-bottom: 8px; }
+  .side .viewseg button { flex: 1; font-size: 12px; padding: 5px 6px; }
+  .side .hint { font-size: 12px; color: var(--muted); margin-top: 8px; text-align: center; }
+
+  /* items you picked yourself */
+  .picker { position: relative; display: flex; gap: 8px; align-items: center; flex: 1; min-width: 220px; max-width: 420px; }
+  .picker input { flex: 1; }
+  .pickres { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 30; max-height: 360px; overflow: auto;
+        background: var(--panel); border: 1px solid #3d434e; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+  .pickres button { display: block; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid #23272e;
+        border-radius: 0; padding: 7px 10px; color: inherit; font: inherit; cursor: pointer; }
+  .pickres button:hover, .pickres button:focus { background: #23272e; outline: none; }
+  .pickres .muted { font-size: 12px; }
+  .pickres .q-POOR { color: var(--q-poor); } .pickres .q-UNCOMMON { color: var(--q-uncommon); }
+  .pickres .q-RARE { color: var(--q-rare); } .pickres .q-EPIC { color: var(--q-epic); } .pickres .q-LEGENDARY { color: var(--q-legendary); }
+  .up .warn { font-size: 12px; color: #e0a24c; }
+  .gain.neg { color: var(--bad, #e06c6c); }
+
+  /* upgrade rows */
+  .sect { margin: 22px 0 8px; display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+  .sect:first-child { margin-top: 0; }
+  #slotBis .sect { margin-top: 22px; }
+  .sect h2 { margin: 0; font-size: 16px; }
+  .sect .grow { flex: 1; }
+  .ups { display: flex; flex-direction: column; gap: 6px; }
+  .up { display: grid; grid-template-columns: 40px minmax(0, 1fr) 92px 72px 110px; gap: 12px; align-items: center;
+        background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 9px 12px; cursor: pointer; }
+  .up:hover { border-color: #3d434e; }
+  .up.open { border-color: #4d4024; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+  .up.top { border-color: #6a5427; background: linear-gradient(180deg, #241f14, var(--panel)); }
+  .up .ic { width: 40px; height: 40px; border-radius: 6px; border: 2px solid #555; background: #0c0d10 center/cover no-repeat; }
+  .up .label { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: var(--accent); }
+  .up .nm { font-weight: 600; }
+  .up .sub, .up .how { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .up .how { white-space: normal; }
+  .up .n { text-align: right; font-variant-numeric: tabular-nums; line-height: 1.2; }
+  .up .n .big { font-size: 16px; font-weight: 650; }
+  .up .n .small { color: var(--muted); }
+  .up .act { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 12px; }
+  .detail { background: #15181d; border: 1px solid #4d4024; border-top: none; border-radius: 0 0 9px 9px;
+        padding: 12px 16px; margin-top: -6px; }
+  @media (max-width: 700px) { .up { grid-template-columns: 34px minmax(0, 1fr) 80px; } .up .ic { width: 34px; height: 34px; }
+        .up .eff, .up .act { display: none; } }
+  .tag { display: inline-block; font-size: 11px; padding: 0 7px; border-radius: 4px; border: 1px solid var(--line);
+         color: var(--muted); margin-right: 4px; white-space: nowrap; }
+  .tag.solo { color: var(--good); border-color: #284d2f; }
+  .tag.group { color: var(--q-rare); border-color: #23405f; }
+  .tag.raid { color: var(--q-epic); border-color: #49305f; }
+  .tag.pvp { color: var(--bad); border-color: #5c2a24; }
+  .where { font-size: 11px; padding: 0 6px; border-radius: 4px; margin-left: 6px; border: 1px solid #4d4024; color: var(--accent); }
+  .rk { font-size: 11px; padding: 0 6px; border-radius: 4px; border: 1px solid; margin-left: 6px; white-space: nowrap; font-weight: 400; }
+  .rk-BiS { color: var(--q-legendary); border-color: #6a4520; }
+  .rk-Great { color: var(--q-epic); border-color: #49305f; }
+  .rk-Good { color: var(--q-rare); border-color: #23405f; }
+  .rk-Optional { color: var(--muted); border-color: var(--line); }
+  .rk-Pre { color: var(--q-uncommon); border-color: #2c5a22; }
+  button.simone { padding: 2px 10px; font-size: 12px; }
+  .more-btn { width: 100%; margin-top: 8px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; }
+  .card.gold { border-color: #4d4024; background: linear-gradient(180deg, #211d13, var(--panel)); }
+  .card ul { margin: 6px 0 0; padding-left: 18px; }
+  .note { font-size: 12px; color: var(--muted); }
+  ul.flags { margin: 4px 0 0; padding-left: 18px; color: var(--muted); font-size: 12px; }
+  .sources { display: grid; gap: 8px; margin-top: 10px; }
+  .src { border: 1px solid var(--line); border-radius: 8px; padding: 7px 11px; font-size: 13px; }
+  .src.best { border-color: #4d4024; }
+  .cmp { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 2px 16px; margin-top: 10px; font-size: 12px; }
+  .cmp .up2 { color: var(--good); } .cmp .down { color: var(--bad); }
+
+  /* plan */
+  button.planbtn { padding: 2px 8px; font-size: 12px; }
+  button.planbtn.on { background: #3a3120; color: var(--accent); border-color: #6a5427; }
+  .planbar { position: sticky; bottom: 10px; z-index: 15; margin-top: 16px; background: #1d1a12;
+        border: 1px solid #6a5427; border-radius: 10px; padding: 10px 14px; box-shadow: 0 8px 30px #000c; }
+  .planbar .chips span.pc { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; border: 1px solid #4d4024;
+        border-radius: 99px; padding: 1px 4px 1px 10px; background: var(--panel); }
+  .planbar .pc button { border: none; background: none; padding: 0 4px; color: var(--muted); }
+  .planbar table { font-size: 13px; }
+  .planbar .res { max-height: 45vh; overflow: auto; margin-top: 8px; }
+  /* dungeon */
+  .dun .name { font-size: 17px; font-weight: 650; }
+  .dun table td { padding: 6px 8px; }
+  .dun .seg button { font-size: 12px; padding: 4px 10px; }
+
+  /* enchants */
+  .ench { margin-top: 10px; }
+  .ench .head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .ench .head b { font-size: 15px; }
+  .ench table td { padding: 6px 8px; vertical-align: middle; }
+  .ench tr.pick td { background: #1f1b12; }
+  .ench tr.now td:first-child { box-shadow: inset 3px 0 0 var(--good); }
+  .ench label.rad { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+  .enchbar { position: sticky; top: 76px; z-index: 12; background: var(--panel); border: 1px solid #6a5427;
+        border-radius: 10px; padding: 10px 14px; }
+
+  /* slot view */
+  .slothead { display: flex; gap: 14px; align-items: center; }
+  .slothead .ds { cursor: default; }
+  .slothead h2 { margin: 0; font-size: 18px; }
+
+  /* tables (weapons, bis) */
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+  th { text-align: left; font-weight: 500; color: var(--muted); font-size: 12px; padding: 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  tr.cur-set td { background: #1f1b12; }
+  .noise { font-size: 11px; color: var(--muted); }
+  .wpn img { width: 22px; height: 22px; border-radius: 4px; vertical-align: middle; margin-right: 6px; border: 1px solid #333; }
+  .bis-sets { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+  .bis-opts { font-size: 12px; }
+  .bis-opts span.o { display: inline-block; margin: 2px 10px 2px 0; }
+  .vars { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 6px 18px; margin: 8px 0 4px; }
+  .vars label { display: flex; justify-content: space-between; gap: 10px; align-items: center; font-size: 13px; }
+  .vars input { width: 90px; text-align: right; padding: 4px 8px; }
+  .vars label.changed span { color: var(--accent); }
+  #rotText { width: 100%; min-height: 380px; font: 12px/1.45 ui-monospace, monospace; color: var(--text);
+          background: #0e1014; border: 1px solid var(--line); border-radius: 6px; padding: 10px; white-space: pre; tab-size: 4; }
+  .setup h3 { font-size: 14px; margin: 18px 0 4px; }
+  .kv2 { display: grid; grid-template-columns: max-content 1fr; gap: 2px 14px; font-size: 13px; }
+  .eval-intro { margin: 0 0 12px; }
+
+  /* footer */
+  footer { margin-top: 30px; }
+  footer details { margin-top: 8px; }
+  footer summary { cursor: pointer; color: var(--muted); }
+  .pills { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .pill { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 2px 10px; white-space: nowrap; }
+  .pill.warn { color: var(--warn); border-color: #5a4520; }
+  .weights { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 2px 18px; font-size: 12px; margin-top: 8px; }
+  #invBox textarea { width: 100%; min-height: 80px; margin-top: 8px; font: 12px monospace; color: var(--text);
+          background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
+
+  /* tooltip */
+  .tip { position: fixed; z-index: 70; max-width: 320px; pointer-events: none; background: rgba(8,10,24,.96);
+        border: 1px solid #5d6476; border-radius: 6px; padding: 9px 11px; font-size: 13px; line-height: 1.4; box-shadow: 0 6px 24px #000a; }
+  .tip .t-name { font-size: 15px; font-weight: 600; }
+  .tip .t-row { display: flex; justify-content: space-between; gap: 18px; }
+  .tip .t-y { color: #ffd100; } .tip .t-g { color: #1eff00; } .tip .t-m { color: #9aa3ae; }
+  .tip hr { border: none; border-top: 1px solid #343a48; margin: 6px 0; }
+  .itn { cursor: help; }
+  a.itn { text-decoration: none; cursor: pointer; }
+  a.itn:hover, a.itn:focus-visible { text-decoration: underline; }
+  .hidebtn { background: none; border: none; padding: 0 2px; color: var(--muted); font-size: 12px; cursor: pointer;
+    text-decoration: underline dotted; text-underline-offset: 3px; }
+  .hidebtn:hover, .hidebtn:focus-visible { color: var(--warn); text-decoration: underline; }
+  .hiderow .hidebtn { border: 1px solid var(--line); border-radius: 5px; padding: 2px 8px; text-decoration: none; margin-right: 6px; }
+  .hiderow { margin-top: 8px; }
+  #hiddenList { max-height: 220px; overflow: auto; margin: 4px 0 0; padding: 0; list-style: none; }
+  #hiddenList li { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; padding: 2px 0; }
+  a.wh { color: var(--muted); text-decoration: none; font-size: 12px; margin-left: 4px; }
+  a.wh:hover { color: var(--accent); text-decoration: underline; }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div class="brand">Gear Finder <span>· WoW Forever</span></div>
+    <div class="who hidden" id="who"><b id="cName"></b><span class="muted" id="cLine"></span></div>
+    <div class="seg big hidden" id="modeSeg" role="group" aria-label="Mode">
+      <button data-mode="suggest">Suggestions</button>
+      <button data-mode="eval">Evaluate</button>
+    </div>
+    <div class="grow"></div>
+    <label class="row hidden" id="specFld" title="Which spec to find gear for"><span class="muted">Spec</span> <select id="role"></select></label>
+    <details class="pop hidden" id="filters">
+      <summary id="filterSum">Filters</summary>
+      <div class="menu">
+        <label title="Gold counts as time at this rate">My gold per hour <input id="gph" type="number" min="1" step="5"></label>
+        <label title="Skip upgrades whose cheapest way costs more gold">Max gold <input id="maxGold" type="number" min="0" step="10" placeholder="any"></label>
+        <label class="chk"><input type="checkbox" id="solo"> Solo only</label>
+        <label class="chk"><input type="checkbox" id="raids"> Include raids</label>
+        <label class="chk"><input type="checkbox" id="pvp"> Include PvP rewards</label>
+        <label id="metricFld" class="hidden" title="What tank upgrades are ranked by">Rank tanking by
+          <select id="metric"><option value="tmi">Survival (TMI)</option><option value="tps">Threat (TPS)</option>
+            <option value="dtps">Damage taken</option></select></label>
+        <button class="primary" id="applyBtn">Apply</button>
+        <div id="hiddenBox" class="small" style="border-top:1px solid var(--line, #333);padding-top:8px;margin-top:4px">
+          <b id="hiddenHead">Hidden items</b>
+          <div class="muted">Items you've marked as not really in the game. They're left out of every suggestion, sim and plan.</div>
+          <ul id="hiddenList"></ul>
+        </div>
+      </div>
+    </details>
+    <details class="pop" id="charPop">
+      <summary id="charSum">Character</summary>
+      <div class="menu">
+        <form id="importForm" class="row" autocomplete="off">
+          <input id="charName" placeholder="Name, e.g. Fuzz Dio" required style="flex:1">
+          <button class="primary" id="importBtn">Import</button>
+        </form>
+        <div class="chips" id="recent"></div>
+        <button id="refreshBtn" class="hidden">Re-import this character from Blizzard</button>
+      </div>
+    </details>
+    <button class="link small" id="quitBtn" title="Stop the gear finder (closing the tab leaves it running)">Stop</button>
+  </div>
+</header>
+
+<main>
+  <div id="setupBanner" class="panel banner hidden"></div>
+  <div id="err" class="panel error hidden" role="alert"></div>
+
+  <section id="welcome" class="welcome hidden">
+    <h2>Find your next gear upgrade</h2>
+    <p class="muted">Import a WoW Forever character from Blizzard. The finder looks at drops, quests, vendors,
+      crafting and the auction house, and suggests what's worth going for: how much better it is, and how long it takes to get.</p>
+    <form id="welcomeForm" autocomplete="off">
+      <input id="welcomeName" placeholder="Character name, e.g. Fuzz Dio" required>
+      <button class="primary">Import from Blizzard</button>
+    </form>
+    <div class="chips" id="welcomeRecent" style="justify-content:center;margin-top:12px"></div>
+  </section>
+
+  <div id="result" class="layout hidden">
+    <aside class="side">
+      <div class="seg viewseg" id="sheetView" role="group" aria-label="Which gear to show"></div>
+      <div class="doll" id="doll"></div>
+      <div class="hint" id="sheetHint"></div>
+    </aside>
+    <section><div id="pane"></div><div id="planBar" class="planbar hidden"></div></section>
+  </div>
+
+  <footer id="foot" class="hidden">
+    <div class="panel small">
+      <div class="row"><b>Data</b><div class="pills" id="pills" style="margin:0"></div></div>
+      <details id="invDetails"><summary id="invSum">Bags & bank</summary><div id="invBox"></div></details>
+      <details><summary>How suggestions are worked out</summary>
+        <p><b>Upgrade size</b> is a weighted sum of stats ("points"), compared with your best gear in that slot.
+          Rings and trinkets replace the weaker of the two; two-handers replace main and off hand together. On-use
+          and set effects aren't scored; they're listed with the item.</p>
+        <p><b>Effort</b> is estimated hours: drop rates (ForeverDB) for drops, quest chains for quests, missing
+          reputation for vendors. Auction prices come hourly from <a href="https://foreverprofiteer.com/prices/" target="_blank" rel="noopener">Forever Profiteer</a>;
+          gold counts as time at your gold-per-hour rate. <b>Best value</b> ranks by points per hour of effort.</p>
+        <p><b>WoWSims</b> sims your character with the spec's default setup (see Evaluate → Sim settings).
+          Each upgrade is simmed in place of what it replaces, with the same random seed, so it catches what
+          weights can't: procs, on-use effects, set bonuses, caps.</p>
+        <p class="muted" id="metaLine"></p>
+        <div><b>Stat weights</b> <span class="muted">(points per 1; edit in config.toml under [gear.weights.&lt;role&gt;])</span></div>
+        <div class="weights" id="weights"></div>
+        <p class="muted" id="unscored"></p>
+      </details>
+    </div>
+  </footer>
+</main>
+
+<div id="loading" class="toast hidden" role="status"><div class="spin"></div>
+  <div><div id="loadMsg">Working ...</div><progress id="loadBar" class="hidden"></progress></div></div>
+<div id="tip" class="tip hidden" role="tooltip"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
+  ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const STATS = {
+  STRENGTH: "Strength", AGILITY: "Agility", STAMINA: "Stamina", INTELLECT: "Intellect",
+  SPIRIT: "Spirit", SPELL_POWER: "Spell power", SPELL_DAMAGE_DONE: "Spell damage",
+  SPELL_HEALING_DONE: "Healing", HIT_RATING: "Hit rating", CRIT_RATING: "Crit rating",
+  MANA_REGENERATION: "Mana per 5 sec", ATTACK_POWER: "Attack power",
+  RANGED_ATTACK_POWER: "Ranged attack power", ARMOR: "Armor", DPS: "Weapon DPS",
+  WEAPON_DPS: "Weapon DPS", RANGED_DPS: "Ranged weapon DPS",
+  DEFENSE_SKILL_RATING: "Defense", DODGE_RATING: "Dodge rating", PARRY_RATING: "Parry rating",
+  BLOCK_RATING: "Block rating", BLOCK_VALUE: "Block value", SPELL_PENETRATION: "Spell penetration",
+  SPELL_HIT_RATING: "Spell hit rating", SPELL_CRIT_RATING: "Spell crit rating",
+};
+const statName = (k) => STATS[k] || k.replace(/^BONUS_STAT_/, "").replace(/_/g, " ")
+  .toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
+// In the desktop window (GF_DESKTOP) the page talks to Python through pywebview's
+// bridge instead of HTTP, and keeps its state in a file through it (the window's
+// engine keeps nothing). In a browser (the `web` command) it's plain fetch + localStorage.
+const DESKTOP = !!window.GF_DESKTOP;
+// hosted for friends: signed in by invite link; data downloads are the admin's
+const HOSTED = () => !!(status && status.hosted);
+const ADMIN = () => !HOSTED() || status.hosted.admin;
+function bridge() {
+  const ready = () => window.pywebview && window.pywebview.api && window.pywebview.api.call;
+  if (ready()) return Promise.resolve(window.pywebview.api);
+  return new Promise((res) => {
+    const t = setInterval(() => { if (ready()) { clearInterval(t); res(window.pywebview.api); } }, 50);
+  });
+}
+const store = DESKTOP
+  ? {getItem: (k) => (k in window.GF_STORE ? window.GF_STORE[k] : null),
+     setItem: (k, v) => { window.GF_STORE[k] = String(v); bridge().then((b) => b.store_set(k, String(v))); }}
+  : localStorage;
+const KEY = "upgradeFinder";
+let state = JSON.parse(store.getItem(KEY) || "{}");
+let status = null, data = null, pollTimer = null;
+let selSlot = null, showAll = false;
+const save = () => store.setItem(KEY, JSON.stringify(state));
+const POST = (body) => ({method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+const filterSettings = () => ({gold_per_hour: state.gph || "", include_raids: state.raids ? "1" : "0",
+  include_pvp: state.pvp ? "1" : "0", solo_only: state.solo ? "1" : "0", max_gold: state.maxGold || ""});
+
+function hours(h) {
+  if (h == null) return "raid";
+  if (!isFinite(h)) return "?";
+  if (h < 1) return `~${Math.max(5, Math.round(h * 60 / 5) * 5)} min`;
+  if (h < 10) return `~${h.toFixed(1)} h`;
+  return `~${Math.round(h)} h`;
+}
+function ago(ts) {
+  if (!ts) return "never";
+  const h = Math.max(0, Date.now() / 1000 - ts) / 3600;
+  return h < 1 ? `${Math.round(h * 60)} min ago` : h < 48 ? `${Math.round(h)} h ago` : `${Math.round(h / 24)} days ago`;
+}
+function gold(c) {
+  if (!c) return "-";
+  const g = Math.floor(c / 10000), sv = Math.floor((c % 10000) / 100);
+  return g ? `${g}g${sv ? ` ${String(sv).padStart(2, "0")}s` : ""}` : `${sv}s`;
+}
+// Every item name carries a tooltip: the item is kept by id, with the slot it's for.
+const TIP_ITEMS = {};
+// Wowhead's WoW Forever database (the same section the BiS guides come from)
+const WOWHEAD = "https://www.wowhead.com/forever/item=";
+const whUrl = (id) => WOWHEAD + encodeURIComponent(id);
+function itemName(it, slot) {
+  TIP_ITEMS[it.id] = it;
+  return `<a class="itn q-${esc(it.quality)}" href="${whUrl(it.id)}" target="_blank" rel="noopener noreferrer"
+    data-tip="${it.id}" data-slot="${esc(slot || "")}">${esc(it.name)}</a>`;
+}
+// a small "Wowhead ↗" link for places that show a name without the full item
+const whLink = (id) => id ? `<a class="wh" href="${whUrl(id)}" target="_blank" rel="noopener noreferrer" title="Open on Wowhead">Wowhead ↗</a>` : "";
+function tag(group) { return `<span class="tag ${esc(group)}">${esc(group)}</span>`; }
+function instanceTag(src) {
+  if (!src || !src.instance_kind) return "";
+  const kind = src.instance_kind === "raid" ? "Raid" : "Dungeon";
+  return `<span class="tag ${src.instance_kind === "raid" ? "raid" : "group"}" title="${kind} it drops in">${kind}: ${esc(src.instance || "name unknown")}</span>`;
+}
+// Wowhead's rank labels vary by guide ("BiS - HP", "Good Alternative", "BoE/Craftable"):
+// the badge colour goes by the word they start with.
+function rankBadge(r, title) {
+  const k = String(r || "").toLowerCase();
+  const cls = k.startsWith("bis") ? "BiS" : k.startsWith("great") ? "Great" : k.startsWith("good") ? "Good"
+    : k.startsWith("pre") ? "Pre" : "Optional";
+  return `<span class="rk rk-${cls}"${title ? ` title="${esc(title)}"` : ""}>${esc(r)}</span>`;
+}
+const METRIC_SHORT = {dps: "DPS", tps: "TPS", tmi: "TMI", dtps: "DTPS"};
+const metricShort = (m) => METRIC_SHORT[m] || m;
+const iconUrl = (it) => it && data && data.icons ? data.icons[String(it.id)] : null;
+
+function showError(msg) { $("err").textContent = msg; $("err").classList.toggle("hidden", !msg); if (msg) scrollTo({top: 0}); }
+function setLoading(on, msg) {
+  $("loading").classList.toggle("hidden", !on);
+  $("loadMsg").textContent = msg || "Working ...";
+  $("loadBar").classList.add("hidden");
+  document.querySelectorAll("#importBtn, #applyBtn, #refreshBtn, .runbtn").forEach((b) => b.disabled = on);
+  clearInterval(pollTimer);
+  if (on) pollTimer = setInterval(async () => {
+    try {
+      const p = await request("/api/progress").then((r) => r.body);
+      if (p.message) $("loadMsg").textContent = p.message;
+      const bar = $("loadBar");
+      bar.classList.toggle("hidden", !p.total);
+      if (p.total) { bar.max = p.total; bar.value = p.done; }
+    } catch (e) { /* the server is busy; try again next tick */ }
+  }, 700);
+}
+// one request: {ok, status, body}, over the desktop bridge or HTTP
+async function request(url, opts) {
+  opts = opts || {};
+  if (DESKTOP) {
+    const b = await bridge();
+    const r = await b.call(opts.method || "GET", url, opts.body || "");
+    return {ok: r.status >= 200 && r.status < 300, status: r.status, body: r.body || {}};
+  }
+  const r = await fetch(url, opts);
+  return {ok: r.ok, status: r.status, body: await r.json().catch(() => ({error: `HTTP ${r.status}`}))};
+}
+async function api(url, opts) {
+  // the server does one heavy job at a time: when it's busy, wait for it (up to
+  // 10 minutes) and ask again instead of failing
+  for (let waited = 0; ; ) {
+    const r = await request(url, opts);
+    const body = r.body;
+    if (r.ok) return body;
+    const msg = body.error || `HTTP ${r.status}`;
+    if (!/^Busy with another request/.test(msg) || waited > 600) throw new Error(msg);
+    await new Promise((res) => setTimeout(res, 1500));
+    waited += 1.5;
+  }
+}
+
+// -- status, characters, filters --------------------------------------------------------
+async function loadStatus() {
+  status = await api("/api/status");
+  const pills = [];
+  pills.push(status.foreverdb
+    ? `<span class="pill ${status.foreverdb.age_days > 14 ? "warn" : ""}">Item sources: ForeverDB ${esc(status.foreverdb.build)}</span>`
+    : `<span class="pill warn">Item sources not downloaded</span>`);
+  pills.push(status.prices
+    ? `<span class="pill">AH prices: <a href="${esc(status.prices.site)}" target="_blank" rel="noopener" style="color:inherit">${esc(status.prices.source)}</a></span>`
+    : `<span class="pill warn">AH prices off</span>`);
+  pills.push(status.wowsims ? `<span class="pill">WoWSims ${esc(status.wowsims.version)}</span>` : `<span class="pill">WoWSims not installed</span>`);
+  if (!HOSTED()) pills.push(status.addon_files.length
+    ? `<span class="pill" title="${esc(status.addon_files[0])}">Bags & bank addon: found</span>`
+    : `<span class="pill">Bags & bank addon: not found</span>`);
+  if (!status.keys) pills.push(`<span class="pill warn">No Blizzard API keys</span>`);
+  $("pills").innerHTML = pills.join("");
+  renderHidden();
+  const banner = $("setupBanner"), setup = [];
+  if (HOSTED()) {
+    $("quitBtn").textContent = `Sign out (${status.hosted.user})`;
+    $("quitBtn").title = "Sign out on this browser (your invite link signs you in again)";
+  }
+  if (!status.keys && !ADMIN()) setup.push(`<div><b>This site isn't set up yet:</b> it has no Blizzard API keys. Ask whoever runs it.</div>`);
+  else if (!status.keys && HOSTED()) setup.push(`<div><b>No Blizzard API keys:</b> set BLIZZARD_CLIENT_ID and BLIZZARD_CLIENT_SECRET
+      in the server's .env and restart it.</div>`);
+  else if (!status.keys) setup.push(`<div><b>One-time setup: Blizzard API keys</b> <span class="muted">(free, to import characters and
+      look up item stats).</span> Make a client at <a href="https://develop.battle.net/access/clients" target="_blank" rel="noopener noreferrer">develop.battle.net</a>
+      (any name, no redirect URL), then paste its ID and secret here.
+      <form id="keysForm" class="row" style="margin-top:8px" autocomplete="off">
+        <input id="keyId" placeholder="Client ID" required style="flex:1;min-width:200px">
+        <input id="keySecret" type="password" placeholder="Client secret" required style="flex:1;min-width:200px">
+        <select id="keyRegion" aria-label="Region"><option value="us">US</option><option value="eu">EU</option><option value="kr">KR</option><option value="tw">TW</option></select>
+        <button class="primary">Save keys</button></form>
+      <div class="small muted">Saved in ${esc(status.config_path || "config.toml")}, readable only by you.</div></div>`);
+  if (!status.foreverdb && !ADMIN()) setup.push(`<div ${setup.length ? 'style="margin-top:12px"' : ""}>The item sources aren't downloaded yet. Ask whoever runs this site.</div>`);
+  else if (!status.foreverdb) setup.push(`<div ${setup.length ? 'style="margin-top:12px"' : ""}><b>One-time setup:</b> download where every item comes from (ForeverDB, ~25 MB, trimmed to ~3 MB).
+      <button class="primary" id="fdbBtn" style="margin-left:10px">Download item sources</button></div>`);
+  banner.innerHTML = setup.join("");
+  banner.classList.toggle("hidden", !setup.length);
+  if ($("keysForm")) $("keysForm").onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await api("/api/keys", POST({client_id: $("keyId").value, client_secret: $("keySecret").value, region: $("keyRegion").value}));
+      await loadStatus();
+    } catch (err) { showError(err.message); }
+  };
+  if ($("fdbBtn")) $("fdbBtn").onclick = async () => {
+    setLoading(true, "Downloading ForeverDB ...");
+    try { await api("/api/data", POST({what: "items"})); await loadStatus(); if (state.slug) run(false); }
+    catch (e) { showError(e.message); }
+    finally { setLoading(false); }
+  };
+  const chips = status.characters.map((c) =>
+    `<button type="button" class="chip" data-slug="${esc(c.slug)}">${esc(c.name)} · ${c.level} ${esc(c.class)}</button>`).join("");
+  $("recent").innerHTML = chips; $("welcomeRecent").innerHTML = chips;
+  document.querySelectorAll("[data-slug]").forEach((b) => b.onclick = () => {
+    state.slug = b.dataset.slug; save(); $("charPop").open = false; run(false);
+  });
+  $("metric").value = state.metric || "tmi";
+  $("gph").value = state.gph ?? status.settings.gold_per_hour;
+  $("maxGold").value = state.maxGold ?? "";
+  $("solo").checked = !!state.solo; $("raids").checked = !!state.raids; $("pvp").checked = !!state.pvp;
+  filterSummary();
+  $("welcome").classList.toggle("hidden", !!state.slug);
+}
+
+function filterSummary() {
+  const on = [];
+  if (state.solo) on.push("solo");
+  if (state.raids) on.push("raids");
+  if (state.pvp) on.push("PvP");
+  if (state.maxGold) on.push(`≤${state.maxGold}g`);
+  $("filterSum").textContent = on.length ? `Filters: ${on.join(", ")}` : "Filters";
+}
+
+function readControls() {
+  state.role = $("role").value; state.gph = $("gph").value; state.maxGold = $("maxGold").value;
+  state.metric = $("metric").value;
+  state.solo = $("solo").checked; state.raids = $("raids").checked; state.pvp = $("pvp").checked;
+  save(); filterSummary();
+}
+
+async function run(refresh) {
+  if (!state.slug) return;
+  if (!status.foreverdb) { showError("Download the item sources first (button above)."); return; }
+  showError("");
+  const q = new URLSearchParams({slug: state.slug, role: state.role || "", ...filterSettings(), refresh: refresh ? "1" : ""});
+  setLoading(true, refresh ? "Re-importing your character ..." : "Finding upgrades ...");
+  try {
+    data = await api(`/api/upgrades?${q}`);
+    selSlot = null; showAll = false;
+    render();
+    if (refresh) await loadStatus();
+  } catch (e) { showError(e.message); }
+  finally { setLoading(false); }
+}
+
+async function importChar(name) {
+  showError("");
+  setLoading(true, "Importing from Blizzard ...");
+  try {
+    const c = await api("/api/import", POST({name}));
+    state.slug = c.slug; save();
+    $("charPop").open = false;
+    await loadStatus();
+  } catch (err) { showError(err.message); setLoading(false); return; }
+  setLoading(false);
+  run(false);
+}
+
+// -- WoWSims runs ------------------------------------------------------------------------
+const simMeta = () => data.sim || data.sim_single || data.sim_saved || null;
+// WoWSims says it isn't an upgrade (sim deltas are gains: above 0 is better, for every metric)
+const simNo = (c) => !!(c && c.sim && c.sim.status === "ok" && c.sim.delta <= 0);
+const canSim = () => !!(data.sim || (data.sim_info && data.sim_info.available && !data.sim_info.reason));
+const simLabel = () => metricShort((simMeta() || {}).metric || (data.sim_info || {}).metric || "dps");
+
+async function runSim() {
+  showError("");
+  setLoading(true, "Simming in WoWSims ...");
+  try {
+    data = await api("/api/sim", POST({slug: state.slug, role: state.role || "", metric: state.metric || "", settings: filterSettings()}));
+    render();
+  } catch (e) { showError(e.message); }
+  finally { setLoading(false); }
+}
+
+async function installSim() {
+  showError("");
+  setLoading(true, "Downloading WoWSims ...");
+  try { await api("/api/data", POST({what: "sim"})); await loadStatus(); await run(false); }
+  catch (e) { showError(e.message); }
+  finally { setLoading(false); }
+}
+
+async function simOne(btn) {
+  const id = +btn.dataset.id;
+  showError("");
+  document.querySelectorAll(`.simone[data-id="${id}"]`).forEach((b) => { b.disabled = true; b.textContent = "Simming ..."; });
+  try {
+    const r = await api("/api/sim_item", POST({slug: state.slug, role: state.role || "", metric: state.metric || "",
+      item_id: id, settings: filterSettings()}));
+    if (!data.sim) data.sim_single = r.sim;
+    for (const row of allRows()) if (row.item.id === id) row.sim = r.result;
+    renderPane();
+  } catch (e) {
+    showError(e.message);
+    document.querySelectorAll(`.simone[data-id="${id}"]`).forEach((b) => { b.disabled = false; b.textContent = "Sim"; });
+  }
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest && e.target.closest(".simone");
+  if (!b) return;
+  e.stopPropagation();          // don't open the row's details
+  simOne(b);
+}, true);
+
+function simResult(c, withLabel) {
+  const r = c.sim;
+  if (!r) return canSim() ? `<button class="simone" data-id="${c.item.id}" title="Sim this item in WoWSims (about 10-20 seconds)">Sim</button>` : "";
+  if (r.status !== "ok") return `<span class="muted" title="${esc(r.reason)}">no sim</span>`;
+  const sg = (v) => (v > 0 ? "+" : "") + v;
+  const how = r.source === "weapons" ? `Weapons sim: the best setup with it${r.with ? " (with " + r.with + ")" : ""}, against ${r.replaces || "your weapons"}`
+    : `WoWSims, against your best gear${r.replaces ? ", replacing " + r.replaces : ""}`;
+  return `<span class="${r.delta > 0 ? "sim-up" : "sim-down"}" title="${esc(how)}">${sg(+(+r.delta).toFixed(2))} ${withLabel !== false ? esc(simLabel()) : ""}</span>`;
+}
+
+// -- plan: several upgrades picked to sim together -------------------------------------------
+let planResult = null;
+const planKey = () => `${state.slug}|${data.role}`;
+function planIds() { state.plans = state.plans || {}; return state.plans[planKey()] || []; }
+function setPlan(ids) { state.plans = state.plans || {}; state.plans[planKey()] = ids; save(); planResult = null; }
+function planBtn(id) {
+  const on = planIds().includes(id);
+  return `<button class="planbtn${on ? " on" : ""}" data-plan="${id}" title="${on ? "Take it out of your plan" : "Add it to a plan you can sim with other picks"}">${on ? "✓ Plan" : "+ Plan"}</button>`;
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest && e.target.closest("[data-plan]");
+  if (!b) return;
+  e.stopPropagation();
+  const id = +b.dataset.plan, ids = planIds();
+  setPlan(ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
+  renderPlanBits();
+}, true);
+// -- hidden items: in the data but not actually in the game ----------------------------------
+const hiddenIds = () => new Set((status && status.hidden || []).map((x) => x.id));
+const isHidden = (id) => hiddenIds().has(id);
+function hideBtn(it, label, unhide) {
+  return `<button class="hidebtn" data-hide="${it.id}" data-name="${esc(it.name || "")}" data-unhide="${unhide ? 1 : ""}"
+    title="${unhide ? "Show this item again" : "Not in the game? Hide it from every list, sim and plan"}">${esc(label)}</button>`;
+}
+// take a hidden item out of the results already on screen (keeps sim results; the
+// dungeon ranking's numbers catch up on the next refresh)
+function dropFromData(id) {
+  if (!data) return;
+  const keep = (c) => c.item.id !== id;
+  for (const k of ["ranked", "biggest", "sim_ranked"]) if (Array.isArray(data[k])) data[k] = data[k].filter(keep);
+  for (const sl of data.slots || []) {
+    if (sl.best_value) sl.best_value = sl.best_value.filter(keep);
+    if (sl.biggest) sl.biggest = sl.biggest.filter(keep);
+  }
+  if (Array.isArray(data.dungeons)) {
+    for (const d of data.dungeons) d.items = d.items.filter(keep);
+    data.dungeons = data.dungeons.filter((d) => d.items.length);
+  }
+  if (data.weapons) {
+    const uses = (r) => [r.main, r.off].some((x) => x && x.item && x.item.id === id && x.origin === "upgrade");
+    data.weapons.setups = data.weapons.setups.filter((r) => !uses(r));
+    data.weapons.skipped = (data.weapons.skipped || []).filter((x) => x.item.id !== id);
+  }
+  if (planIds().includes(id)) setPlan(planIds().filter((x) => x !== id));
+}
+// the dungeon ranking's chances and expected points, worked out again without the
+// hidden item (everything else on the page, sims included, stays as it is)
+async function refreshDungeons() {
+  const q = new URLSearchParams({slug: state.slug, role: state.role || "", ...filterSettings()});
+  const key = planKey();
+  try {
+    const fresh = await api(`/api/upgrades?${q}`);
+    if (planKey() === key) { data.dungeons = fresh.dungeons; dunSel = 0; renderPane(); }   // still the same character and spec
+  }
+  catch (e) { /* the numbers catch up on the next refresh */ }
+}
+async function setHidden(id, name, hide) {
+  try {
+    const r = await api("/api/hide", POST({item_id: id, name, hidden: hide}));
+    status.hidden = r.hidden;
+  } catch (e) { showError(e.message); return; }
+  renderHidden();
+  hideTip();
+  if (hide) { dropFromData(id); render(); refreshDungeons(); }
+  else run(false);              // it has to be looked up again to come back
+}
+function renderHidden() {
+  const list = (status && status.hidden) || [];
+  $("hiddenHead").textContent = `Hidden items (${list.length})`;
+  $("hiddenList").innerHTML = list.length
+    ? list.map((x) => `<li><a class="itn" href="${whUrl(x.id)}" target="_blank" rel="noopener noreferrer">${esc(x.name || "Item " + x.id)}</a>
+        ${hideBtn(x, "unhide", true)}</li>`).join("")
+    : '<li class="muted">none: use "Hide this item" in an upgrade\'s details</li>';
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest && e.target.closest("[data-hide]");
+  if (!b) return;
+  e.stopPropagation();
+  e.preventDefault();
+  setHidden(+b.dataset.hide, b.dataset.name, !b.dataset.unhide);
+}, true);
+
+// after the plan changes: buttons, the plan bar and the gear sheet's "With plan" view
+function renderPlanBits() {
+  document.querySelectorAll("[data-plan]").forEach((b) => { b.outerHTML = planBtn(+b.dataset.plan); });
+  planBar();
+  if (state.sheet === "plan" && !planIds().length) state.sheet = "worn";
+  renderSheet();
+}
+// the enchant planner's picks for this character and spec, with cost and effort when
+// the Enchants tab has loaded them
+function planEnchants() {
+  if (!data) return [];
+  const ch = (state.enchPicks || {})[`${state.slug}|${data.role}`] || {};
+  return Object.entries(ch).filter(([, id]) => id && String(id) !== "0").map(([slot, id]) => {
+    const s = ench && ench.slots && ench.slots.find((x) => x.slot === slot);
+    const o = s && s.options.find((x) => String(x.id) === String(id));
+    return {slot, id: +id, name: o ? o.name : "", known: !!o, gold: o ? o.how.gold || 0 : 0, hours: o ? o.how.hours || 0 : 0};
+  });
+}
+function planRows() {
+  const all = pool();
+  return planIds().map((id) => all.find((c) => c.item.id === id)).filter(Boolean);
+}
+// where each pick goes on the sheet: its slot, or the other of a ring/trinket pair
+function planGear(base) {
+  const g = {...base}, taken = new Set();
+  for (const c of planRows()) {
+    let sl = c.slot;
+    const pair = sl.startsWith("FINGER") ? ["FINGER_1", "FINGER_2"] : sl.startsWith("TRINKET") ? ["TRINKET_1", "TRINKET_2"] : null;
+    if (pair && taken.has(sl)) sl = pair.find((x) => !taken.has(x)) || sl;
+    g[sl] = {...c.item, where: "plan"}; taken.add(sl);
+    if (c.item.kind === "TWO_HAND") delete g.OFF_HAND;
+  }
+  return g;
+}
+
+function planBar() {
+  let el = $("planBar");
+  const rows = planRows();
+  if (!el) return;
+  const eps = planEnchants(), withEnch = state.planEnch !== false && eps.length > 0;
+  if ((!rows.length && !eps.length) || state.mode === "eval" && state.evalTab !== "sim") { el.innerHTML = ""; el.classList.add("hidden"); return; }
+  el.classList.remove("hidden");
+  const enHrs = withEnch ? eps.reduce((a, e) => a + (e.hours || 0), 0) : 0;
+  const enGold = withEnch ? eps.reduce((a, e) => a + (e.gold || 0), 0) : 0;
+  const enKnown = !withEnch || eps.every((e) => e.known);
+  const hrs = rows.reduce((a, c) => a + (c.hours || 0), 0) + enHrs, pts = rows.reduce((a, c) => a + c.gain, 0);
+  const nRaid = rows.filter((c) => c.hours == null).length;
+  // picks fighting over a slot: only the last one stays on (rings and trinkets have two)
+  const per = {};
+  for (const c of rows) { const g = c.slot.startsWith("FINGER") ? "Rings" : c.slot.startsWith("TRINKET") ? "Trinkets" : c.slot_name;
+    (per[g] = per[g] || []).push(c.item.name); }
+  const clash = Object.entries(per).filter(([g, n]) => n.length > (g === "Rings" || g === "Trinkets" ? 2 : 1))
+    .map(([g, n]) => `${g}: ${n.join(", ")} (only ${n[n.length - 1]} ends up worn)`);
+  const r = planResult, lab = r ? metricShort(r.metric) : simLabel();
+  const sg = (v) => (v > 0 ? "+" : "") + v;
+  el.innerHTML = `<div class="row"><b>Plan</b>
+      <div class="chips">${rows.map((c) => `<span class="pc">${itemName(c.item, c.slot)}<button data-plan="${c.item.id}" title="Remove">×</button></span>`).join("")}
+        ${eps.length ? `<label class="pc chk" title="Put your enchant picks (Evaluate → Enchants) on top of the plan, on whatever it leaves in each slot">
+          <input type="checkbox" id="planEnch" ${withEnch ? "checked" : ""}> + ${eps.length} enchant${eps.length > 1 ? "s" : ""}</label>
+          <button class="link small" id="planEnchEdit">edit</button>` : ""}</div>
+      <span class="grow"></span>
+      <span class="small muted">~${hours(hrs).replace("~", "")} effort${nRaid ? ` + ${nRaid} raid drop${nRaid > 1 ? "s" : ""}` : ""}${enGold ? ` · ~${gold(enGold)} for enchants` : ""}${enKnown ? "" : " (open Enchants for their cost)"}${rows.length ? ` · +${+pts.toFixed(1)} pts (added up)` : ""}</span>
+      <button class="link small" id="planSheet">${state.sheet === "plan" ? "hide on sheet" : "show on sheet"}</button>
+      ${rows.length ? `<button class="link small" id="planClear">clear</button>` : ""}
+      ${canSim() ? `<button class="primary runbtn" id="planSim">${r ? "Sim again" : "Sim this plan"}</button>` : ""}</div>
+    ${clash.length ? `<div class="small" style="color:var(--warn);margin-top:6px">Same slot twice: ${clash.map(esc).join("; ")}</div>` : ""}
+    ${!rows.length ? `<div class="small muted" style="margin-top:6px">Add upgrades with "+ Plan" to see them together with your enchants.</div>` : ""}
+    ${r ? `<div class="res"><div class="small" style="margin-top:8px">WoWSims, all ${r.steps.filter((x) => x.status === "ok").length} together:
+        <b class="${r.delta > 0 ? "sim-up" : "sim-down"}">${sg(r.delta)} ${esc(lab)}</b> (${sg(r.delta_pct)}%)
+        · ${r.baseline.value} → <b>${r.final.value}</b> ${esc(lab)} <span class="muted">(± ${r.final.se}) against ${esc(r.based_on)}</span></div>
+      <table><thead><tr><th>Added in this order</th><th>Slot</th><th>Replaces</th><th class="num">Adds</th><th class="num">Running total</th></tr></thead><tbody>
+      ${(() => { let run = r.baseline.value; return r.steps.map((x) => {
+        const nm = x.kind === "enchant" ? `<span class="tag">enchant</span> ${esc(x.name)}` : `${esc(x.name)}${whLink(x.item_id)}`;
+        if (x.status !== "ok") return `<tr><td>${nm}</td><td colspan="4" class="muted">not simmed: ${esc(x.reason)}</td></tr>`;
+        run = x.value;
+        return `<tr><td>${nm}</td><td class="muted">${esc((data.slots.find((s) => s.slot === x.slot) || {}).slot_name || x.slot)}</td>
+          <td class="muted">${x.kind === "enchant" ? `on ${esc(x.on || "?")}` : esc(x.replaces || "empty")}</td>
+          <td class="num ${x.delta > 0 ? "sim-up" : "sim-down"}">${sg(x.delta)}</td><td class="num">${run}</td></tr>`; }).join(""); })()}
+      </tbody></table>
+      <div class="note">Each piece is simmed on top of the ones above it, so these add up to the total. Enchants go on last, on the item the plan leaves in that slot. A piece that adds less here than on its own
+        overlaps with an earlier one (caps, or the same slot). ${r.warnings.length ? r.warnings.map(esc).join(" ") : ""}</div></div>` : ""}`;
+  if ($("planClear")) $("planClear").onclick = () => { setPlan([]); renderPlanBits(); };
+  if ($("planEnch")) $("planEnch").onchange = (e) => { state.planEnch = e.target.checked; save(); planResult = null; planBar(); };
+  if ($("planEnchEdit")) $("planEnchEdit").onclick = () => { state.mode = "eval"; state.evalTab = "enchants"; save(); render(); };
+  $("planSheet").onclick = () => { state.sheet = state.sheet === "plan" ? "worn" : "plan"; save(); renderSheet(); planBar(); };
+  if ($("planSim")) $("planSim").onclick = runPlan;
+}
+
+async function runPlan() {
+  showError("");
+  setLoading(true, "Simming your plan in WoWSims ...");
+  try {
+    const eps = state.planEnch !== false ? planEnchants() : [];
+    planResult = await api("/api/sim_plan", POST({slug: state.slug, role: state.role || "", metric: state.metric || "",
+      item_ids: planIds(), enchants: Object.fromEntries(eps.map((e) => [e.slot, e.id])), settings: filterSettings()}));
+    planBar();
+  } catch (e) { showError(e.message); }
+  finally { setLoading(false); }
+}
+
+// -- next dungeon (5-man and UBRS) ----------------------------------------------------------
+let dunSel = 0;
+function dungeonCard() {
+  const ds = data.dungeons || [];
+  if (!ds.length) return "";
+  const d = ds[Math.min(dunSel, ds.length - 1)], top = ds[0];
+  const all = pool();
+  const pct = (p) => p >= 0.995 ? "~100%" : `${Math.round(p * 100)}%`;
+  return `<div class="card dun" style="margin-top:14px">
+    <div class="row"><span class="muted small" style="text-transform:uppercase;letter-spacing:1px;color:var(--accent)">Next dungeon</span>
+      <span class="name">${esc(top.name)}</span><span class="tag group">${esc(top.size)}</span>
+      <span class="small muted">${top.count} upgrade${top.count === 1 ? "" : "s"} in ${top.slots} slot${top.slots === 1 ? "" : "s"} ·
+        ${pct(top.p_any)} chance of at least one per run · ~+${top.ev} pts expected per run</span>
+      <span class="grow"></span><button class="link small" id="dunMore">${state.dunOpen ? "hide loot" : "loot & other dungeons ▾"}</button></div>
+    ${state.dunOpen ? `<div style="margin-top:10px"><div class="seg">${ds.slice(0, 7).map((x, i) => `<button data-dun="${i}" aria-pressed="${x === d}" title="~+${x.ev} pts per run">${esc(x.name)}</button>`).join("")}</div>
+      <p class="note" style="margin:8px 0 0">${esc(d.name)} (${esc(d.size)}): ${pct(d.p_any)} chance per run of an upgrade, ~+${d.ev} pts expected per run.
+        Chances count loot shared with the group. Raids aren't included.</p>
+      <table><thead><tr><th>Upgrade</th><th>Slot</th><th class="num">Gain</th><th class="num">Per run</th><th>From</th><th></th></tr></thead><tbody>
+      ${d.items.map((x) => { const row = all.find((c) => c.item.id === x.item.id), inPool = !!row;
+        return `<tr><td>${itemName(x.item, x.slot)}${simNo(row) ? `<div class="noise sim-down">WoWSims: not an upgrade (${+row.sim.delta} ${esc(simLabel())})</div>` : ""}</td><td class="muted">${esc(x.slot_name)}</td>
+          <td class="num gain">+${x.gain}</td>
+          <td class="num" title="${esc(x.detail)}">${(x.chance * 100).toFixed(x.chance < 0.1 ? 1 : 0)}%<div class="noise">~${x.runs} runs</div></td>
+          <td class="small">${esc(x.boss)}${x.cheaper ? `<div class="noise">quicker: ${esc(x.cheaper.type)} · ${esc(x.cheaper.where)} (${hours(x.cheaper.hours)})</div>` : ""}</td>
+          <td>${inPool ? planBtn(x.item.id) : ""}${hideBtn(x.item, "hide")}</td></tr>`; }).join("")}</tbody></table></div>` : ""}
+  </div>`;
+}
+function wireDungeon(el) {
+  if ($("dunMore")) $("dunMore").onclick = () => { state.dunOpen = !state.dunOpen; save(); renderPane(); };
+  el.querySelectorAll("[data-dun]").forEach((b) => b.onclick = () => { dunSel = +b.dataset.dun; renderPane(); });
+}
+
+// -- the upgrade list ----------------------------------------------------------------------
+const GROUP = (sl) => sl.startsWith("FINGER") ? "FINGER" : sl.startsWith("TRINKET") ? "TRINKET" : sl;
+const GROUP_NAME = {FINGER: "Rings", TRINKET: "Trinkets"};
+
+function allRows() {
+  return [...(data.sim_ranked || []), ...data.ranked, ...data.biggest,
+          ...data.slots.flatMap((sl) => [...sl.best_value, ...(sl.biggest || [])]), ...(data.pinned || [])];
+}
+// every upgrade once, keeping the copy that has a sim result
+function pool() {
+  const by = new Map();
+  for (const c of allRows()) {
+    const had = by.get(c.item.id);
+    if (!had || (!had.sim && c.sim)) by.set(c.item.id, c);
+  }
+  return [...by.values()];
+}
+const SORTS = {
+  value: {label: "Best value", title: "Points gained per hour of effort", key: (c) => -c.efficiency},
+  big: {label: "Biggest", title: "Largest upgrade, whatever it takes", key: (c) => -c.gain},
+  quick: {label: "Quickest", title: "Least effort first (raid drops last)", key: (c) => c.hours ?? Infinity},
+  sim: {label: "WoWSims", title: "Gain in the sim per hour of effort",
+        key: (c) => c.sim && c.sim.status === "ok" ? (c.sim.per_hour != null ? -c.sim.per_hour : 1e6 - c.sim.delta) : Infinity},
+};
+// what to recommend: everything except what WoWSims has shown isn't an upgrade
+function sortedPool() {
+  const sort = SORTS[state.sort] && (state.sort !== "sim" || data.sim) ? state.sort : "value";
+  return pool().filter((c) => !simNo(c) && !c.extra)
+    .sort((a, b) => SORTS[sort].key(a) - SORTS[sort].key(b) || b.gain - a.gain)
+    .filter((c) => sort !== "sim" || (c.sim && c.sim.status === "ok" && c.sim.delta > 0));
+}
+// ...and what it has: best on paper first
+const simRejected = () => pool().filter((c) => simNo(c) && !c.extra).sort((a, b) => b.gain - a.gain);
+function rejectedBlock(list, opts = {}) {
+  if (!list.length) return "";
+  return `<details class="rejected" ${opts.open ? "open" : ""} style="margin-top:14px">
+    <summary class="muted small">Not upgrades in WoWSims (${list.length}): good on stat points, but the sim says they'd lose ${esc(simLabel())}</summary>
+    <div class="ups" style="margin-top:8px">${list.map((c, i) => upRow(c, 1000 + i)).join("")}</div></details>`;
+}
+function onePerSlot(list) {
+  const seen = new Set();
+  return list.filter((c) => !seen.has(GROUP(c.slot)) && seen.add(GROUP(c.slot)));
+}
+
+function ahShort(c) {
+  const a = (c.sources || []).find((x) => x.type === "ah");
+  if (!a) return "";
+  return ` · <span title="Cheapest on the auction house now · 14-day average">AH <b>${gold(a.gold)}</b>${a.avg ? ` <span class="muted">(avg ${gold(a.avg)})</span>` : ""}</span>`;
+}
+function howLine(s) {
+  // "Blackwing Lair: Nefarian" under a "Raid: Blackwing Lair" tag only needs the boss
+  const where = s.instance && s.where.startsWith(s.instance + ": ") ? s.where.slice(s.instance.length + 2) : s.where;
+  const q = s.quest ? ` <a class="wh" href="https://www.wowhead.com/forever/quest=${encodeURIComponent(s.quest)}" target="_blank" rel="noopener noreferrer" title="Open the quest on Wowhead">quest ↗</a>` : "";
+  return `${tag(s.group)}${esc(s.type)} · ${instanceTag(s)}${esc(where)}${q}`;
+}
+
+function upRow(c, i, opts = {}) {
+  const url = iconUrl(c.item), s = c.sources[0];
+  const how = c.have ? `you have it <span class="where">${esc(c.have)}</span>`
+    : s ? `${howLine(s)}${ahShort(c)}` : `<span class="muted">no known way to get it</span>`;
+  const g = c.gain > 0 ? `+${c.gain}` : `${c.gain}`;
+  const eff = c.have ? `<div class="n eff"><div class="big muted">Owned</div><div class="small">no effort</div></div>`
+    : !s ? `<div class="n eff"><div class="big muted">?</div><div class="small">no source</div></div>`
+    : c.hours == null
+      ? `<div class="n eff" title="Raid drop: listed so you know it's an option, but there's no effort estimate"><div class="big muted">Raid</div><div class="small">no estimate</div></div>`
+      : `<div class="n eff"><div class="big">${hours(c.hours)}</div><div class="small">effort</div></div>`;
+  return `<div class="up${opts.top ? " top" : ""}" data-i="${i}" tabindex="0" aria-expanded="false">
+    <div class="ic ${"q-" + esc(c.item.quality)}" ${url ? `style="background-image:url('${esc(url)}');border-color:var(--q-${esc(String(c.item.quality).toLowerCase())})"` : ""}></div>
+    <div style="min-width:0">
+      ${opts.top ? `<div class="label">${c.hours == null ? "Biggest on paper · raid only" : "Go for this next"}</div>` : ""}
+      <div class="nm">${itemName(c.item, c.slot)}${c.bis_rank ? rankBadge(c.bis_rank, "On Wowhead's BiS list for this spec") : ""}</div>
+      <div class="sub">${esc(c.slot_name)} · replaces ${c.replaces ? esc(c.replaces) : "empty slot"}</div>
+      <div class="how">${how}</div>
+      ${(c.problems || []).length ? `<div class="warn">⚠ ${c.problems.map(esc).join(" · ")}</div>` : ""}
+    </div>
+    <div class="n"><div class="big gain${c.gain <= 0 ? " neg" : ""}">${g}</div><div class="small">pts${c.gain_pct != null ? ` · ${c.gain_pct}%` : ""}${c.note && c.gain === 0 ? `<br>${esc(c.note)}` : ""}</div></div>
+    ${eff}
+    <div class="act">${simResult(c)}${c.have ? "" : planBtn(c.item.id)}${opts.pin ? `<button class="link small" data-unpin="${c.item.id}" title="Take it off your picks">Unpin</button>` : ""}<span class="muted small">details ▾</span></div>
+  </div><div class="detail hidden">${detail(c)}</div>`;
+}
+
+function wireRows(el, list) {
+  el.querySelectorAll(".up[data-i]").forEach((row) => {
+    const toggle = (e) => {
+      if (e && e.target.closest("a, button")) return;
+      const d = row.nextElementSibling; d.classList.toggle("hidden");
+      const open = !d.classList.contains("hidden");
+      row.classList.toggle("open", open); row.setAttribute("aria-expanded", String(open));
+    };
+    row.onclick = toggle;
+    row.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } };
+  });
+}
+
+function sourceLine(s, best) {
+  const g = s.gold && !["ah", "vendor"].includes(s.type) ? ` · ~${Math.round(s.gold / 10000)}g total` : "";
+  return `<div class="src ${best ? "best" : ""}">
+    <div>${howLine(s)} <span class="muted"> — ${esc(s.detail)}${g}</span>
+      <span style="float:right" class="muted">${s.hours == null ? "raid · no estimate" : hours(s.hours)}</span></div>
+    ${s.flags.length ? `<ul class="flags">${s.flags.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>` : ""}
+  </div>`;
+}
+
+function statCompare(c) {
+  const cur = (data.slots.find((s) => s.slot === c.slot) || {}).current;
+  const a = c.item.stats, b = (cur && cur.name === c.replaces) ? cur.stats : null;
+  const keys = [...new Set([...Object.keys(a), ...Object.keys(b || {})])];
+  return `<div class="cmp">${keys.map((k) => {
+    const d = (a[k] || 0) - ((b || {})[k] || 0);
+    const cls = d > 0 ? "up2" : d < 0 ? "down" : "";
+    const w = data.weights[k] || (k === "DPS" ? data.weights.WEAPON_DPS || data.weights.RANGED_DPS : 0);
+    return `<div>${esc(statName(k))}: ${a[k] ?? 0}${b ? ` <span class="${cls}">(${d > 0 ? "+" : ""}${+d.toFixed(1)})</span>` : ""}${w ? "" : ' <span class="muted">· not counted</span>'}</div>`;
+  }).join("")}</div>`;
+}
+
+function detail(c) {
+  const sim = c.sim;
+  return `<div class="small muted">Item level ${c.item.level || "?"} · requires level ${c.item.req_level || "-"}${c.note ? " · " + esc(c.note) : ""}</div>
+    ${sim && sim.status === "ok" ? `<div class="small" style="margin-top:6px">WoWSims: ${simResult(c)}
+      (${sim.delta_pct > 0 ? "+" : ""}${sim.delta_pct}%) in ${esc((data.slots.find((s) => s.slot === sim.slot) || {}).slot_name || sim.slot)}${sim.replaces ? ", replacing " + esc(sim.replaces) : ""}
+      ${sim.per_hour != null ? `· ${sim.per_hour} ${esc(simLabel())} per hour of effort` : ""}</div>` : ""}
+    ${sim && sim.status !== "ok" ? `<div class="small muted" style="margin-top:6px">Not simmed: ${esc(sim.reason)}</div>` : ""}
+    ${statCompare(c)}
+    ${c.item.effects.length ? `<ul class="flags">${c.item.effects.map((e) => `<li>Not scored: ${esc(e)}</li>`).join("")}</ul>` : ""}
+    <div class="sources">${c.sources.map((s, i) => sourceLine(s, i === 0)).join("")}</div>
+    <div class="hiderow small">${hideBtn(c.item, "Hide this item")}
+      <span class="muted">if it isn't actually in the game (bring it back under Filters → Hidden items)</span></div>`;
+}
+
+// -- right-hand pane -----------------------------------------------------------------------
+function renderPane() {
+  const el = $("pane");
+  if (state.mode === "eval") evalPane(el);
+  else if (selSlot) slotPane(el, selSlot);
+  else suggestPane(el);
+  planBar();
+}
+
+function sortSeg() {
+  const keys = Object.keys(SORTS).filter((k) => k !== "sim" || data.sim);
+  const cur = keys.includes(state.sort) ? state.sort : "value";
+  return `<div class="seg" id="sortSeg" role="group" aria-label="Sort by">${keys.map((k) =>
+    `<button data-sort="${k}" aria-pressed="${k === cur}" title="${esc(SORTS[k].title)}">${esc(SORTS[k].label)}</button>`).join("")}</div>`;
+}
+function wireSort(el) {
+  el.querySelectorAll("[data-sort]").forEach((b) => b.onclick = () => { state.sort = b.dataset.sort; save(); renderPane(); });
+}
+
+function swapsCard() {
+  const o = data.owned, inv = o.inventory;
+  if (!inv) return `<div class="card note">Only what you wear is counted. <button class="link" id="goInv">Sync your bags & bank</button>
+    to include gear you already own.</div>`;
+  const sim = o.sim;
+  let swaps = sim ? sim.swaps : o.swaps, worse = [], late = [];
+  if (!sim) {
+    // stat points picked these; a WoWSims weapons run that says otherwise wins (the
+    // server already left out what it knew about; this catches a run made just now)
+    late = swaps.filter(simNo);
+    worse = (o.sim_left_out || []).concat(late);
+    const two = late.some((s) => s.item && s.item.kind === "TWO_HAND");
+    swaps = swaps.filter((s) => !simNo(s) && !(two && !s.item && s.slot === "OFF_HAND"));
+  }
+  const worseText = worse.map((s) => `${itemName(s.item, s.slot)} (${+(+s.sim.delta).toFixed(2)} ${esc(simLabel())}
+      in WoWSims against ${esc(s.sim.replaces || "your weapons")})`).join(", ");
+  const worseNote = worse.length ? `<div class="note" style="margin-top:4px">Left out, WoWSims says it's no better: ${worseText}.</div>` : "";
+  if (!swaps.length) return worse.length ? `<div class="card note">Nothing else you own beats what you wear. Left out, WoWSims says it's no better: ${worseText}.</div>` : "";
+  let gain;
+  if (sim) {
+    const s = sim.metric === "dps" || sim.metric === "tps" ? 1 : -1;
+    gain = `${s * sim.gain > 0 ? "+" : ""}${+(s * sim.gain).toFixed(2)} ${metricShort(sim.metric)} in WoWSims`;
+  } else gain = late.length ? "" : `+${+(o.best_score - o.worn_score).toFixed(1)} pts`;
+  return `<div class="card gold"><div class="row"><b>First, equip what you already own</b> <span class="gain">${esc(gain)}</span>
+      <span class="grow"></span><button class="link" id="showBest">Show on gear sheet</button></div>
+    <ul>${swaps.map((s) => `<li>${esc(s.slot_name)}: ${s.item ? `${itemName(s.item, s.slot)}<span class="where">${esc(s.item.where)}</span>` : "leave empty (your two-hander needs both hands)"}
+      <span class="muted">instead of ${esc(s.replaces || "nothing")}</span></li>`).join("")}</ul>
+    <div class="note" style="margin-top:4px">Suggestions below are measured against this set.</div>${worseNote}</div>`;
+}
+
+// -- items you pick yourself: any item, shown whether or not it's an upgrade --------------
+let pickSeq = 0, pickTimer = null, pickQ = "";
+function picksSection() {
+  const rows = data.pinned || [];
+  return `<div class="sect"><h2>Your picks</h2>
+      <span class="muted small">${rows.length ? "items you chose to keep an eye on" : "look up any item, even one that isn't suggested"}</span>
+      <span class="grow"></span>
+      <div class="picker"><input id="pickQ" type="search" placeholder="Find an item by name or Wowhead link" autocomplete="off"
+        aria-label="Find an item" aria-controls="pickRes" value="${esc(pickQ)}">
+        <div class="pickres hidden" id="pickRes" role="listbox"></div></div></div>
+    ${rows.length ? `<div class="ups" id="pinList">${rows.map((c, i) => upRow(c, 3000 + i, {pin: true})).join("")}</div>` : ""}`;
+}
+function pickResults(r) {
+  const box = $("pickRes");
+  if (!box) return;
+  if (!r) { box.classList.add("hidden"); return; }
+  box.innerHTML = r.items.length ? r.items.map((x) => `<button type="button" role="option" data-pick="${x.id}" ${x.pinned ? "disabled" : ""}>
+      <span class="q-${esc(x.quality)}">${esc(x.name)}</span>
+      <span class="muted"> · ${esc(x.slot_name || "")} · item level ${x.ilvl || "?"}${x.req_level ? ` · level ${x.req_level}` : ""}</span>
+      ${x.pinned ? '<span class="muted"> · already picked</span>' : ""}
+      ${!x.usable ? `<div class="muted" style="color:#e0a24c">${esc(data.character.name)} can't use it</div>` : ""}
+      ${x.never ? '<div class="muted">marked as never added to the game</div>' : ""}
+      ${x.hidden ? '<div class="muted">you hid this one</div>' : ""}</button>`).join("")
+      + (r.total > r.items.length ? `<div class="muted small" style="padding:6px 10px">${r.total - r.items.length} more: type more of the name</div>` : "")
+    : `<div class="muted small" style="padding:8px 10px">No gear by that name.</div>`;
+  box.classList.remove("hidden");
+}
+async function searchPicks(q) {
+  const n = ++pickSeq;
+  if (q.trim().length < 2 && !/\d/.test(q)) { pickResults(null); return; }
+  try {
+    const r = await api(`/api/items?${new URLSearchParams({slug: state.slug, q})}`);
+    if (n === pickSeq) pickResults(r);
+  } catch (e) { if (n === pickSeq) showError(e.message); }
+}
+async function setPin(id, pinned) {
+  showError("");
+  try {
+    await api("/api/pin", POST({slug: state.slug, item_id: id, pinned}));
+  } catch (e) { showError(e.message); return; }
+  pickQ = ""; pickResults(null);
+  const keep = {weapons: data.weapons};
+  await run(false);               // scores it (and fetches its stats and price the first time)
+  Object.assign(data, keep);
+}
+function wirePicks(el) {
+  const q = $("pickQ");
+  if (q) {
+    q.oninput = () => { pickQ = q.value; clearTimeout(pickTimer); pickTimer = setTimeout(() => searchPicks(q.value), 200); };
+    q.onkeydown = (e) => {
+      if (e.key === "Escape") { pickResults(null); }
+      if (e.key === "ArrowDown") { const b = el.querySelector("#pickRes button:not([disabled])"); if (b) { e.preventDefault(); b.focus(); } }
+      if (e.key === "Enter") { const b = el.querySelector("#pickRes button:not([disabled])"); if (b) { e.preventDefault(); b.click(); } }
+    };
+    q.onfocus = () => { if (pickQ) searchPicks(pickQ); };
+  }
+  const box = $("pickRes");
+  if (box) {
+    box.onclick = (e) => { const b = e.target.closest("[data-pick]"); if (b && !b.disabled) setPin(+b.dataset.pick, true); };
+    box.onkeydown = (e) => {
+      const all = [...box.querySelectorAll("button:not([disabled])")], i = all.indexOf(document.activeElement);
+      if (e.key === "ArrowDown" && i < all.length - 1) { e.preventDefault(); all[i + 1].focus(); }
+      if (e.key === "ArrowUp") { e.preventDefault(); (i > 0 ? all[i - 1] : q).focus(); }
+      if (e.key === "Escape") { pickResults(null); q.focus(); }
+    };
+  }
+  el.querySelectorAll("[data-unpin]").forEach((b) => b.onclick = (e) => { e.stopPropagation(); setPin(+b.dataset.unpin, false); });
+}
+document.addEventListener("click", (e) => { if (!e.target.closest(".picker")) pickResults(null); });
+
+function suggestPane(el) {
+  const list = sortedPool();
+  const picks = onePerSlot(list).slice(0, 8);
+  const shown = showAll ? list : picks;
+  const info = data.sim_info || {};
+  const simNudge = !data.sim && canSim()
+    ? `<div class="card note row" style="margin-top:12px"><span>Stat points can't see procs, set bonuses or caps.</span>
+        <button class="runbtn" id="simNudge">Check the top picks in WoWSims</button><span>(${esc(info.spec_label)}, 15-40 s)</span></div>`
+    : info.update && ADMIN() ? `<div class="card note row" style="margin-top:12px"><span>WoWSims can now sim ${esc(info.spec_label)}: your download is older.</span>
+        <button class="runbtn" id="simUpdate">Update WoWSims</button></div>` : "";
+  el.innerHTML = `${swapsCard()}${dungeonCard()}${picksSection()}
+    <div class="sect">
+      <h2>${showAll ? `All ${list.length} upgrades` : "Do next"}</h2>
+      <span class="muted small">${showAll ? "" : "the best pick for each slot"}</span>
+      <span class="grow"></span>${sortSeg()}</div>
+    ${shown.length ? `<div class="ups" id="upList">${shown.map((c, i) => upRow(c, i, {top: i === 0 && !showAll})).join("")}</div>`
+      : `<div class="card muted">No upgrades with these filters${state.sort === "sim" ? " that the sim agrees with" : ""}. Try including raids or raising max gold.</div>`}
+    ${list.length > picks.length ? `<button class="more-btn" id="showAll">${showAll ? "Show only the best pick per slot" : `Show all ${list.length} upgrades`}</button>` : ""}
+    ${rejectedBlock(simRejected())}
+    ${simNudge}`;
+  wireRows(el, shown); wireSort(el); wireDungeon(el); wirePicks(el);
+  if ($("showAll")) $("showAll").onclick = () => { showAll = !showAll; renderPane(); };
+  if ($("simNudge")) $("simNudge").onclick = runSim;
+  if ($("simUpdate")) $("simUpdate").onclick = installSim;
+  if ($("showBest")) $("showBest").onclick = () => { state.sheet = "best"; save(); renderSheet(); };
+  if ($("goInv")) $("goInv").onclick = () => { $("invDetails").open = true; $("invDetails").scrollIntoView({behavior: "smooth"}); };
+}
+
+function slotPane(el, slot) {
+  const row = data.slots.find((s) => s.slot === slot) || {};
+  const grp = GROUP(slot);
+  const gear = currentView().gear, cur = gear[slot] || row.current;
+  const list = sortedPool().filter((c) => GROUP(c.slot) === grp);
+  const name = GROUP_NAME[grp] || row.slot_name || slot;
+  const others = grp !== slot ? data.slots.filter((s) => GROUP(s.slot) === grp && s.slot !== slot) : [];
+  el.innerHTML = `<button class="link" id="backBtn">← All suggestions</button>
+    <div class="card" style="margin-top:10px">
+      <div class="slothead">${dollSlot(slot, gear, data.worn || {}, true)}
+        <div><div class="muted small">${esc(row.slot_name || slot)}</div>
+          <h2>${cur ? itemName(cur, slot) : '<span class="muted">empty</span>'}${cur && cur.where && cur.where !== "equipped" ? `<span class="where">${esc(cur.where)}</span>` : ""}</h2>
+          <div class="muted small">${cur && cur.score != null ? `${cur.score} pts for ${esc(data.role_label.toLowerCase())}` : ""}
+          ${others.map((o) => ` · other ${esc(o.slot_name.toLowerCase())}: ${o.current ? itemName(o.current, o.slot) : "empty"}`).join("")}</div></div>
+      </div></div>
+    <div class="sect"><h2>Upgrades for ${esc(name.toLowerCase())}</h2><span class="grow"></span>${sortSeg()}</div>
+    ${list.length ? `<div class="ups">${list.map((c, i) => upRow(c, i)).join("")}</div>`
+      : `<div class="card muted">Nothing better found with these filters.</div>`}
+    ${rejectedBlock(simRejected().filter((c) => GROUP(c.slot) === grp), {open: true})}
+    ${(data.pinned || []).some((c) => GROUP(c.slot) === grp) ? `<div class="sect"><h2>Your picks for ${esc(name.toLowerCase())}</h2></div>
+      <div class="ups">${data.pinned.filter((c) => GROUP(c.slot) === grp).map((c, i) => upRow(c, 2000 + i, {pin: true})).join("")}</div>` : ""}
+    <div id="slotBis"></div>`;
+  wireRows(el, list); wireSort(el); wirePicks(el);
+  $("backBtn").onclick = () => { selSlot = null; renderSheet(); renderPane(); };
+  if (data.bis_info && data.bis_info.known) {
+    if (bis && bisFor === bisKey()) slotBis(slot);
+    else if (data.bis_info.cached) loadBis(false, () => slotBis(slot));
+    else $("slotBis").innerHTML = `<div class="sect"><h2>Wowhead's picks</h2></div><div class="card note">
+        <button class="link" id="slotBisLoad">Get Wowhead's BiS list</button> for ${esc(data.role_label)} (fetched once, kept for a week).</div>`;
+    if ($("slotBisLoad")) $("slotBisLoad").onclick = () => loadBis(false, () => slotBis(slot));
+  }
+}
+
+function slotBis(slot) {
+  const el = $("slotBis");
+  if (!el || !bis || !Array.isArray(bis.slots)) return;
+  const grp = GROUP(slot);
+  const rows = bis.slots.filter((x) => GROUP(x.slot) === grp);
+  const seen = new Set(), opts = [];
+  for (const x of rows) {
+    for (const [set, p] of Object.entries(x.picks || {})) if (p && !seen.has(p.id)) { seen.add(p.id); opts.push({...p, rank: set}); }
+    for (const o of x.options || []) if (!seen.has(o.id)) { seen.add(o.id); opts.push(o); }
+  }
+  if (!opts.length) { el.innerHTML = ""; return; }
+  el.innerHTML = `<div class="sect"><h2>Wowhead's picks</h2><span class="muted small">from <a href="${esc(bis.url)}" target="_blank" rel="noopener">${esc(bis.title)}</a></span></div>
+    <div class="card"><table><tbody>${opts.map((o) => `<tr><td style="width:150px">${rankBadge(o.rank)}</td><td>${bisItem(o, slot)}</td></tr>`).join("")}</tbody></table></div>`;
+}
+
+// -- gear sheet ------------------------------------------------------------------------------
+const SHEET_LEFT = ["HEAD", "NECK", "SHOULDER", "BACK", "CHEST", "_SHIRT", "_TABARD", "WRIST"];
+const SHEET_RIGHT = ["HANDS", "WAIST", "LEGS", "FEET", "FINGER_1", "FINGER_2", "TRINKET_1", "TRINKET_2"];
+const SHEET_BOTTOM = ["MAIN_HAND", "OFF_HAND", "RANGED"];
+const FAKE = {_SHIRT: "Shirt", _TABARD: "Tabard"};
+const G_ALL = [...SHEET_LEFT, ...SHEET_RIGHT, ...SHEET_BOTTOM].filter((s) => !FAKE[s]);
+const G_SLOT_SHORT = {HEAD: "Head", NECK: "Neck", SHOULDER: "Shldr", BACK: "Back", CHEST: "Chest",
+  WRIST: "Wrist", HANDS: "Hands", WAIST: "Waist", LEGS: "Legs", FEET: "Feet", FINGER_1: "Ring",
+  FINGER_2: "Ring", TRINKET_1: "Trink", TRINKET_2: "Trink", MAIN_HAND: "Main", OFF_HAND: "Off",
+  RANGED: "Rngd"};
+const KIND_NAMES = {ONE_HAND: "One-Hand", TWO_HAND: "Two-Hand", MAIN_HAND_ONLY: "Main Hand",
+  OFF_HAND: "Held In Off-hand", OFF_HAND_WEAPON: "Off Hand", RANGED: "Ranged", FINGER: "Finger",
+  TRINKET: "Trinket", HEAD: "Head", NECK: "Neck", SHOULDER: "Shoulder", BACK: "Back",
+  CHEST: "Chest", WRIST: "Wrist", HANDS: "Hands", WAIST: "Waist", LEGS: "Legs", FEET: "Feet"};
+
+function sheetViews() {
+  const v = [{id: "worn", label: "Wearing", gear: data.worn || {}}];
+  const best = {};
+  for (const s of data.slots) if (s.current) best[s.slot] = s.current;
+  if ((data.owned.swaps || []).length) v.push({id: "best", label: "Best owned", gear: best});
+  if (data.owned.sim && data.owned.sim.gear) v.push({id: "sim", label: "Best in sim", gear: data.owned.sim.gear});
+  if (planIds().length) v.push({id: "plan", label: "With plan", gear: planGear(data.owned.sim && data.owned.sim.gear ? data.owned.sim.gear : best)});
+  return v;
+}
+const currentView = () => { const v = sheetViews(); return v.find((x) => x.id === state.sheet) || v[0]; };
+
+// the best gain waiting for this exact slot
+function slotGain(sl) {
+  let best = null;
+  for (const c of pool()) if (c.slot === sl && !simNo(c) && !c.extra && (!best || c.gain > best.gain)) best = c;
+  return best;
+}
+
+function dollSlot(sl, gear, worn, plain) {
+  if (FAKE[sl]) return `<div class="ds fake empty"><span class="lt">${FAKE[sl]}</span></div>`;
+  const it = gear[sl], w = worn[sl];
+  const changed = (it && (!w || w.id !== it.id)) || (!it && w);
+  const url = iconUrl(it), up = plain ? null : slotGain(sl);
+  const cls = ["ds", it ? "q-" + it.quality : "empty", changed ? "changed" : "", sl === selSlot && !plain ? "sel" : ""].join(" ");
+  const tag = plain ? "div" : "button";
+  return `<${tag} class="${esc(cls)}" data-slot="${sl}" ${url ? `style="background-image:url('${esc(url)}')"` : ""}
+      aria-label="${esc(sl)}: ${it ? esc(it.name) : "empty"}${up ? `, upgrade +${up.gain}` : ""}">
+    ${!it || !url ? `<span class="lt">${esc(G_SLOT_SHORT[sl] || sl)}</span>` : ""}
+    ${up ? `<span class="ds-up">+${Math.round(up.gain)}</span>` : ""}</${tag}>`;
+}
+
+function totals(gear) {
+  const t = {};
+  for (const it of Object.values(gear)) if (it)
+    for (const [k, v] of Object.entries(it.stats || {})) if (k !== "DPS") t[k] = (t[k] || 0) + v;
+  return t;
+}
+
+function dollMid(gear, worn, view) {
+  const t = totals(gear), w = totals(worn), wts = data.weights || {};
+  const keys = Object.keys({...t, ...w}).filter((k) => (wts[k] || 0) > 0 || k === "STAMINA")
+    .sort((a, b) => (wts[b] || 0) - (wts[a] || 0)).slice(0, 9);
+  const line = (k) => {
+    const v = t[k] || 0, d = v - (w[k] || 0);
+    return `<div class="st"><span>${esc(statName(k))}</span><span><b>${v}</b>${view !== "worn" && d ? `<span class="d ${d > 0 ? "sim-up" : "sim-down"}">${d > 0 ? "+" : ""}${d}</span>` : ""}</span></div>`;
+  };
+  const o = data.owned, sim = o.sim;
+  let score = `${view === "best" ? o.best_score : o.worn_score} pts`;
+  if (view === "plan") score = `${+(o.best_score + planRows().reduce((a, c) => a + c.gain, 0)).toFixed(1)} pts`;
+  let simLine = "";
+  if (view === "sim" && sim) simLine = `${sim.best} ${metricShort(sim.metric)}`;
+  else if (data.sim && data.sim.baseline) simLine = view === "worn" && sim ? `${sim.worn} ${metricShort(sim.metric)}` : `${data.sim.baseline.value} ${metricShort(data.sim.metric)}`;
+  return `<div class="mid"><h4>${esc(data.role_label)}</h4>
+    <div class="score">${esc(score)}</div>${simLine ? `<div class="muted">${esc(simLine)} in WoWSims</div>` : ""}
+    <h4 style="margin-top:6px">Stats from gear</h4>${keys.map(line).join("") || '<span class="muted">none</span>'}</div>`;
+}
+
+let sheetItems = {};
+function renderSheet() {
+  const views = sheetViews(), view = currentView();
+  $("sheetView").innerHTML = views.length > 1 ? views.map((v) => `<button aria-pressed="${v.id === view.id}" data-v="${v.id}">${esc(v.label)}</button>`).join("") : "";
+  $("sheetView").classList.toggle("hidden", views.length < 2);
+  $("sheetView").querySelectorAll("button").forEach((b) => b.onclick = () => { state.sheet = b.dataset.v; save(); renderSheet(); if (selSlot) renderPane(); });
+  const g = view.gear, w = data.worn || {};
+  sheetItems = g;
+  $("doll").innerHTML = `<div class="grid"><div class="col">${SHEET_LEFT.map((s) => dollSlot(s, g, w)).join("")}</div>
+    ${dollMid(g, w, view.id)}
+    <div class="col">${SHEET_RIGHT.map((s) => dollSlot(s, g, w)).join("")}</div></div>
+    <div class="weap">${SHEET_BOTTOM.map((s) => dollSlot(s, g, w)).join("")}</div>`;
+  const n = view.id === "worn" ? 0 : G_ALL.filter((sl) => (g[sl] || {}).id !== (w[sl] || {}).id).length;
+  const wf = data.owned.worn_from || {};
+  const src = wf.source === "addon"
+    ? `What you wear: from the Gear Finder Sync addon (${ago(wf.time)}), newer than Blizzard's import${wf.changed && wf.changed.length ? ` · differs in ${wf.changed.join(", ")}` : ""}. `
+    : `What you wear: Blizzard's profile (${ago(wf.time)}; it updates after you log out). `;
+  $("sheetHint").textContent = view.id === "worn" ? src + "Green numbers: the biggest upgrade for that slot. Click a slot to see all its options."
+    : `${n} change${n === 1 ? "" : "s"} from what you wear, outlined in gold.`;
+  $("doll").querySelectorAll("button.ds[data-slot]").forEach((b) => {
+    b.onmouseenter = () => showSlotTip(b.dataset.slot, b);
+    b.onfocus = () => showSlotTip(b.dataset.slot, b);
+    b.onmouseleave = b.onblur = hideTip;
+    b.onclick = () => {
+      hideTip();
+      selSlot = selSlot === b.dataset.slot ? null : b.dataset.slot;
+      if (state.mode === "eval") setMode("suggest");
+      renderSheet(); renderPane();
+      if (innerWidth < 980) $("pane").scrollIntoView({behavior: "smooth"});
+    };
+  });
+}
+
+// -- tooltips ---------------------------------------------------------------------------------
+function tipItem(it) {
+  const st = it.stats || {};
+  const lines = [];
+  if (st.DPS) lines.push(`<div class="t-row"><span>(${st.DPS} damage per second)</span></div>`);
+  if (st.ARMOR) lines.push(`<div>${st.ARMOR} Armor</div>`);
+  const prim = ["STRENGTH", "AGILITY", "STAMINA", "INTELLECT", "SPIRIT"];
+  for (const k of prim) if (st[k]) lines.push(`<div>+${st[k]} ${esc(statName(k))}</div>`);
+  for (const [k, v] of Object.entries(st)) if (!prim.includes(k) && k !== "DPS" && k !== "ARMOR" && v)
+    lines.push(`<div class="t-g">Equip: +${v} ${esc(statName(k))}</div>`);
+  for (const e of it.effects || []) lines.push(`<div class="t-g">${esc(e)}</div>`);
+  return `<div class="t-name q-${esc(it.quality)}">${esc(it.name)}</div>
+    ${it.level ? `<div class="t-y">Item Level ${it.level}</div>` : ""}
+    <div class="t-row"><span>${esc(KIND_NAMES[it.kind] || it.kind || "")}</span></div>
+    ${lines.join("")}
+    ${it.req_level ? `<div>Requires Level ${it.req_level}</div>` : ""}`;
+}
+
+function showSlotTip(sl, el) {
+  const it = sheetItems[sl], w = (data.worn || {})[sl];
+  const row = data.slots.find((s) => s.slot === sl) || {};
+  let h = it ? tipItem(it) : `<div class="t-m">${esc(row.slot_name || sl)}: empty</div>`;
+  if (it && it.where && it.where !== "equipped") h += `<div class="t-m" style="margin-top:4px">In your ${esc(it.where)}</div>`;
+  if (it && w && w.id !== it.id) h += `<div class="t-m">Replaces ${esc(w.name)}</div>`;
+  if (it && it.score != null) h += `<div class="t-m">${it.score} pts for ${esc(data.role_label.toLowerCase())}</div>`;
+  const best = onePerSlot(sortedPool().filter((c) => c.slot === sl))[0];
+  if (best) h += `<hr><div class="t-y">Best pick</div><div>${itemName(best.item)} <span class="t-g">+${best.gain} pts</span></div>
+    <div class="t-m">${esc(hours(best.hours))} · ${esc(best.sources[0].type)}${best.sources[0].where ? " · " + esc(best.sources[0].where) : ""}</div>
+    <div class="t-m" style="margin-top:4px">Click for every option</div>`;
+  placeTip(el, h);
+}
+
+function placeTip(el, h) {
+  const tip = $("tip");
+  tip.innerHTML = h; tip.classList.remove("hidden");
+  const r = el.getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight;
+  let x = r.right + 10, y = r.top;
+  if (x + tw > innerWidth - 8) x = r.left - tw - 10;
+  if (x < 8) x = Math.min(innerWidth - tw - 8, r.left);
+  if (y + th > innerHeight - 8) y = innerHeight - th - 8;
+  tip.style.left = x + "px"; tip.style.top = Math.max(8, y) + "px";
+}
+
+// What the item would do in place of what's in that slot now, stat by stat.
+function tipCompare(it, slot) {
+  const row = data.slots.find((s) => s.slot === slot);
+  const cur = row && row.current;
+  if (!cur) return slot && row ? `<hr><div class="t-m">${esc(row.slot_name || slot)} is empty now</div>` : "";
+  if (cur.id === it.id) return "";
+  const a = it.stats || {}, b = cur.stats || {};
+  const keys = Object.keys({...a, ...b}).filter((k) => (a[k] || 0) !== (b[k] || 0));
+  keys.sort((x, y) => (data.weights[y] || 0) - (data.weights[x] || 0));
+  const lines = keys.map((k) => {
+    const d = +((a[k] || 0) - (b[k] || 0)).toFixed(1);
+    return `<div class="${d > 0 ? "t-g" : "sim-down"}">${d > 0 ? "+" : ""}${d} ${esc(statName(k))}</div>`;
+  });
+  return `<hr><div class="t-m">If you replace ${esc(cur.name)}:</div>${lines.join("") || '<div class="t-m">same stats</div>'}`;
+}
+
+function candidateFor(id) { return pool().find((c) => c.item.id === id) || null; }
+
+function showItemTip(el) {
+  const it = TIP_ITEMS[el.dataset.tip];
+  if (!it) return;
+  const c = candidateFor(it.id);
+  const slot = el.dataset.slot || (c && c.slot) || "";
+  let h = tipItem(it);
+  if (it.where && it.where !== "equipped") h += `<div class="t-m" style="margin-top:4px">In your ${esc(it.where)}</div>`;
+  h += tipCompare(it, slot);
+  if (c) {
+    h += `<hr><div><span class="t-g">+${c.gain} pts</span>${c.sim && c.sim.status === "ok" ? ` · WoWSims ${simResult(c)}` : ""}</div>
+      <div class="t-m">${esc(hours(c.hours))} · ${esc(c.sources[0].type)}${c.sources[0].where ? " · " + esc(c.sources[0].where) : ""}</div>`;
+    if (c.sources[0].detail && c.sources[0].type !== "ah") h += `<div class="t-m">${esc(c.sources[0].detail)}</div>`;
+    const inst = c.sources.find((x) => x.instance_kind);
+    if (inst) h += `<div style="margin-top:4px">${inst.instance_kind === "raid" ? "Raid" : "Dungeon"}: <b>${esc(inst.instance || "name unknown")}</b>${inst !== c.sources[0] ? ' <span class="t-m">(not the cheapest way)</span>' : ""}</div>`;
+    const a = c.sources.find((x) => x.type === "ah");
+    if (a) h += `<div style="margin-top:4px">AH: <b>${gold(a.gold)}</b> cheapest${a.avg ? ` · <span class="t-y">avg ${gold(a.avg)}</span> <span class="t-m">(14 days)</span>` : ""}</div>
+      <div class="t-m">${esc(a.where)} · ${esc(a.detail.split(",").filter((x) => /listed|sold/.test(x)).join(",").trim())}</div>
+      ${a.flags.map((f) => `<div class="t-m">${esc(f)}</div>`).join("")}`;
+  }
+  placeTip(el, h);
+}
+document.addEventListener("mouseover", (e) => {
+  const el = e.target.closest && e.target.closest(".itn");
+  if (!el || el.closest("#tip")) return;
+  showItemTip(el);
+});
+document.addEventListener("mouseout", (e) => {
+  const el = e.target.closest && e.target.closest(".itn");
+  if (el && !(e.relatedTarget && el.contains(e.relatedTarget))) hideTip();
+});
+function hideTip() { $("tip").classList.add("hidden"); }
+addEventListener("scroll", hideTip, {passive: true});
+
+// -- evaluate -------------------------------------------------------------------------------------
+const EVAL = [
+  {id: "sim", label: "Sim my gear"},
+  {id: "weapons", label: "Weapons"},
+  {id: "bis", label: "BiS list"},
+  {id: "enchants", label: "Enchants"},
+  {id: "setup", label: "Sim settings"},
+];
+function evalPane(el) {
+  const tabs = EVAL.filter((t) => t.id === "bis" ? data.bis_info && data.bis_info.known : true);
+  const cur = tabs.find((t) => t.id === state.evalTab) ? state.evalTab : tabs[0].id;
+  el.innerHTML = `<div class="sect" style="margin-top:0"><div class="seg" id="evalSeg">${tabs.map((t) =>
+      `<button data-ev="${t.id}" aria-pressed="${t.id === cur}">${esc(t.label)}</button>`).join("")}</div></div>
+    <div id="evBody"></div>`;
+  el.querySelectorAll("[data-ev]").forEach((b) => b.onclick = () => { state.evalTab = b.dataset.ev; save(); renderPane(); });
+  ({sim: simTab, weapons: weaponsTab, bis: () => loadBis(false), enchants: () => loadEnchants(false),
+    setup: () => loadSetup(false)})[cur]();
+}
+
+function noSimHere() {
+  const info = data.sim_info || {}, el = $("evBody");
+  if (!info.available && !ADMIN()) {
+    el.innerHTML = `<div class="card muted">WoWSims isn't installed on this site yet. Ask whoever runs it.</div>`;
+    return true;
+  }
+  if (!info.available) {
+    el.innerHTML = `<div class="card"><b>WoWSims isn't installed.</b> <span class="muted">Download the official wowsimcli (~10 MB)
+      to sim your gear, each upgrade and your weapons.</span><div style="margin-top:10px"><button class="primary runbtn" id="simInstall">Download WoWSims</button></div></div>`;
+    $("simInstall").onclick = installSim;
+    return true;
+  }
+  if (info.reason && !data.sim) {
+    el.innerHTML = `<div class="card"><span class="muted">WoWSims: ${esc(info.reason)}${info.update && !ADMIN() ? " Ask whoever runs this site." : ""}</span>${info.update && ADMIN()
+      ? `<div style="margin-top:10px"><button class="primary runbtn" id="simInstall">Update WoWSims</button></div>` : ""}</div>`;
+    if ($("simInstall")) $("simInstall").onclick = installSim;
+    return true;
+  }
+  return false;
+}
+
+function simTab() {
+  const el = $("evBody"), info = data.sim_info || {};
+  if (noSimHere()) return;
+  if (!data.sim) {
+    el.innerHTML = `<div class="card"><p class="eval-intro">Sims your character as <b>${esc(info.spec_label)}</b>, finds the best set from
+      what you wear${data.owned.items ? " and what's in your bags and bank" : ""}, then sims the top upgrades against it.
+      Takes 15-40 seconds.</p><button class="primary runbtn" id="simBtn">Sim with WoWSims</button></div>`;
+    $("simBtn").onclick = runSim;
+    return;
+  }
+  const s = data.sim, m = s.baseline.metrics, o = data.owned.sim;
+  const list = (data.sim_ranked || []);
+  el.innerHTML = `<div class="card"><div class="row"><div><b>${s.baseline.value} ${esc(metricShort(s.metric))}</b>
+        <span class="muted">with your best gear, as ${esc(s.spec_label)} (± ${s.baseline.se}, ${s.iterations} iterations)</span>
+        ${s.metric !== "dps" ? `<div class="muted small">DPS ${m.dps.avg} · TPS ${m.tps.avg} · DTPS ${m.dtps.avg} · TMI ${m.tmi.avg}</div>` : ""}</div>
+        <span class="grow"></span><button class="runbtn" id="simBtn">Sim again</button></div>
+      ${o && o.swaps.length ? `<div class="small" style="margin-top:8px">Best set from what you own changes ${o.swaps.length} slot${o.swaps.length === 1 ? "" : "s"}:
+        ${o.swaps.map((x) => `${esc(x.slot_name)} → ${x.item ? itemName(x.item, x.slot) : "empty"}`).join(", ")}
+        <button class="link" id="showSim">show on gear sheet</button></div>` : ""}
+      ${s.warnings.length ? `<ul class="flags">${s.warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}
+      <div class="note" style="margin-top:6px">Simmed ${s.simmed} upgrades${s.skipped ? `, ${s.skipped} skipped` : ""}.
+        Red results look good by stat points but are worse in the sim.</div></div>
+    <div class="sect"><h2>Upgrades by ${esc(metricShort(s.metric))} gained per hour</h2></div>
+    <div class="ups">${list.map((c, i) => upRow(c, i)).join("")}</div>`;
+  wireRows(el, list);
+  $("simBtn").onclick = runSim;
+  if ($("showSim")) $("showSim").onclick = () => { state.sheet = "sim"; save(); renderSheet(); };
+}
+
+// -- weapons: every setup from what you own and the weapon upgrades, simmed ----------
+function weaponCell(o) {
+  if (!o) return '<span class="muted">-</span>';
+  const it = o.item, url = (data.weapons.icons || {})[String(it.id)];
+  const where = o.origin === "upgrade"
+    ? `<div class="small muted">${howLine(o.source)} · ${hours(o.hours)}${o.ah ? ` · ${gold(o.ah.gold)}${o.ah.avg ? ` (avg ${gold(o.ah.avg)})` : ""}` : ""}</div>` : "";
+  return `<span class="wpn">${url ? `<img src="${esc(url)}" alt="">` : ""}${itemName(it, it.kind === "OFF_HAND" || it.kind === "OFF_HAND_WEAPON" ? "OFF_HAND" : "MAIN_HAND")}</span>
+    <span class="where">${esc(o.origin === "equipped" ? "wearing" : o.origin)}</span>${where}`;
+}
+
+function weaponsTab() {
+  const el = $("evBody"), w = data.weapons;
+  if (noSimHere()) return;
+  const intro = `<p class="eval-intro muted small">Sims every weapon setup you could use: what you wear, every weapon in your
+    bags and bank, and the best weapon upgrades (with your current weapon's enchant). The rest of your gear stays as it is.</p>`;
+  if (!w) {
+    el.innerHTML = `<div class="card">${intro}<button class="primary runbtn" id="weaponsBtn">Compare weapons in WoWSims</button>
+      <span class="muted small">about 10-40 seconds</span></div>`;
+  } else {
+    const label = metricShort(w.metric);
+    const s = w.higher_is_better ? 1 : -1, noise = 2.8 * (w.baseline.se || 0);
+    const cur = w.current || {};
+    const isCur = (r) => r.main.item.id === (cur.main || {}).id && ((r.off && r.off.item.id) || null) === ((cur.off || {}).id || null);
+    el.innerHTML = `<div class="card">${intro}
+      <div class="row"><span class="small">As ${esc(w.spec_label)}, against ${esc(w.based_on)}:
+        <b>${w.baseline.value} ${esc(label)}</b> <span class="muted">(± ${w.baseline.se}; ${w.tried} setups)</span></span>
+        <span class="grow"></span><button class="runbtn" id="weaponsBtn">Sim again</button></div>
+      <table><thead><tr><th>#</th><th>Main hand</th><th>Off hand</th><th class="num">${esc(label)}</th>
+        <th class="num">Change</th><th class="num">Effort</th></tr></thead><tbody>
+      ${w.setups.map((r, i) => {
+        const d = r.delta, pct = r.delta_pct || 0;      // gains: above 0 is better
+        return `<tr class="${isCur(r) ? "cur-set" : ""}"><td class="muted">${i + 1}</td>
+          <td>${weaponCell(r.main)}</td><td>${weaponCell(r.off)}</td>
+          <td class="num">${r.value}</td>
+          <td class="num">${isCur(r) ? '<span class="muted">your weapons now</span>'
+            : `<span class="${r.delta > 0 ? "sim-up" : "sim-down"}">${d > 0 ? "+" : ""}${+d.toFixed(2)}</span> <span class="muted small">(${pct > 0 ? "+" : ""}${+pct.toFixed(2)}%)</span>${Math.abs(r.delta) < noise ? '<div class="noise">within sim noise</div>' : ""}`}</td>
+          <td class="num">${r.raid ? '<span class="muted">raid</span>' : r.hours ? hours(r.hours) : '<span class="muted">you have it</span>'}</td></tr>`;
+      }).join("")}</tbody></table>
+      ${w.skipped.length ? `<p class="muted small">Not simmed (WoWSims can't model them): ${w.skipped.map((x) => `${itemName(x.item)} (${esc(x.reason)})`).join(", ")}</p>` : ""}
+      ${w.warnings.length ? `<ul class="flags">${w.warnings.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</div>`;
+  }
+  $("weaponsBtn").onclick = runWeapons;
+}
+
+async function runWeapons() {
+  showError("");
+  setLoading(true, "Comparing weapons in WoWSims ...");
+  try {
+    data.weapons = await api("/api/weapons", POST({slug: state.slug, role: state.role || "", metric: state.metric || "", settings: filterSettings()}));
+    // what the weapons sim found goes straight onto the suggestions (and is saved for next time)
+    const v = data.weapons.verdicts || {};
+    for (const row of allRows()) if (v[row.item.id]) row.sim = v[row.item.id];
+    for (const sw of data.owned.swaps || []) if (sw.item && v[sw.item.id]) sw.sim = v[sw.item.id];
+    if (!simMeta()) data.sim_saved = {metric: data.weapons.metric, higher_is_better: data.weapons.higher_is_better};
+    if (!data.sim && !data.owned.sim && (data.owned.swaps || []).some(simNo)) {
+      // a weapon from your bags the best set used turned out no better: measure the
+      // suggestions again without it (the server leaves it out now)
+      const w = data.weapons;
+      await run(false);
+      data.weapons = w;
+      if (state.mode === "eval" && state.evalTab === "weapons") weaponsTab();
+      return;
+    }
+    renderSheet();
+    if (state.mode === "eval" && state.evalTab === "weapons") weaponsTab();
+  } catch (e) { showError(e.message); }
+  finally { setLoading(false); }
+}
+
+// -- enchants: what each piece could take, simmed, and a plan of picks ---------------------
+let ench = null, enchFor = null, enchSim = null, enchPlan = null;
+const enchKey = () => `${state.slug}|${data.role}`;
+function enchChoices() { state.enchPicks = state.enchPicks || {}; return state.enchPicks[enchKey()] || (state.enchPicks[enchKey()] = {}); }
+
+async function loadEnchants(force) {
+  const el = $("evBody");
+  if (!force && ench && enchFor === enchKey()) { enchTab(); return; }
+  el.innerHTML = `<div class="card muted">Looking up enchants and pricing their materials ...</div>`;
+  setLoading(true, "Looking up enchants ...");
+  try {
+    ench = await api("/api/enchants", POST({slug: state.slug, role: state.role || "", metric: state.metric || "", settings: filterSettings()}));
+    enchFor = enchKey(); enchSim = null; enchPlan = null;
+    enchTab();
+  } catch (e) { el.innerHTML = `<div class="card muted">${esc(e.message)}</div>`; }
+  finally { setLoading(false); }
+}
+
+async function runEnchantSim(plan) {
+  showError("");
+  setLoading(true, plan ? "Simming your enchant picks ..." : "Simming every enchant option (about 20-40 seconds) ...");
+  try {
+    const body = {slug: state.slug, role: state.role || "", metric: state.metric || "", settings: filterSettings()};
+    if (plan) body.choices = enchChoices();
+    const r = await api("/api/enchant_sim", POST(body));
+    if (plan) enchPlan = r; else enchSim = r;
+    enchTab();
+  } catch (e) { showError(e.message); }
+  finally { setLoading(false); }
+}
+
+function enchOptions(sl) {
+  const s = ench.slots.find((x) => x.slot === sl);
+  const res = enchSim && enchSim.results[sl] || {};
+  const d = (o) => (res[o.id] || {}).delta;
+  const opts = [...s.options];
+  if (enchSim) opts.sort((a, b) => (d(b) ?? -1e9) - (d(a) ?? -1e9));
+  return opts;
+}
+
+function enchTab() {
+  const el = $("evBody");
+  if (!el || state.mode !== "eval" || state.evalTab !== "enchants" || !ench) return;
+  const ch = enchChoices(), lab = metricShort((enchSim || enchPlan || {}).metric || (data.sim_info || {}).metric || "dps");
+  const sg = (v) => (v > 0 ? "+" : "") + v;
+  const picked = ench.slots.map((s) => [s, s.options.find((o) => String(o.id) === String(ch[s.slot] || ""))]).filter(([, o]) => o);
+  const cost = picked.reduce((a, [, o]) => a + (o.how.gold || 0), 0);
+  const hrs = picked.reduce((a, [, o]) => a + (o.how.hours || 0), 0);
+  const pts = picked.reduce((a, [, o]) => a + o.gain, 0);
+  const simLine = (s) => {
+    if (!enchSim) return "";
+    const w = enchSim.current_worth[s.slot];
+    return s.current && w != null ? ` <span class="muted small">· worth ${sg(w)} ${esc(lab)} now</span>` : "";
+  };
+  const p = enchPlan;
+  el.innerHTML = `<div class="enchbar">
+      <div class="row"><b>Enchant plan</b>
+        <span class="small muted">${picked.length ? `${picked.length} picked · ~${gold(cost)} in materials or items · ${hours(hrs)} · +${+pts.toFixed(1)} pts` : "pick enchants below (the circle in each row)"}</span>
+        <span class="grow"></span>
+        <button class="link small" id="enchBest" title="For each slot, the option with the biggest gain: the sim's, once it has run">pick the best of each</button>
+        ${picked.length ? `<button class="link small" id="enchClear">clear</button>` : ""}
+        ${ench.can_sim ? `<button class="runbtn" id="enchSimAll">${enchSim ? "Sim every option again" : "Sim every option"}</button>
+          <button class="primary runbtn" id="enchSimPlan" ${picked.length ? "" : "disabled"}>Sim my picks</button>` : ""}</div>
+      ${p ? `<div class="small" style="margin-top:8px">WoWSims, all ${p.steps.filter((x) => x.status === "ok").length} together:
+          <b class="${p.delta > 0 ? "sim-up" : "sim-down"}">${sg(p.delta)} ${esc(lab)}</b> (${sg(p.delta_pct)}%) · ${p.baseline.value} → <b>${p.final.value}</b>
+          <span class="muted">· ${p.steps.map((x) => `${esc((ench.slots.find((s) => s.slot === x.slot) || {}).slot_name || x.slot)} ${x.status === "ok" ? sg(x.delta) : "skipped"}`).join(" · ")}</span></div>` : ""}
+    </div>
+    <p class="note">Enchants for ${esc(ench.role_label)} on ${esc(ench.based_on)}. Points are stat weights; the sim column is WoWSims with
+      everything else unchanged, so it counts procs, school damage and caps. Costs are materials at Forever Profiteer prices
+      (plus a tip, if an enchanter does it) or the item that applies it.</p>
+    ${ench.slots.map((s) => `<div class="card ench">
+      <div class="head"><b>${esc(s.slot_name)}</b> ${itemName(s.item, s.slot)}
+        <span class="small">now: ${s.current ? `<span class="have">${esc(s.current.name)}</span> <span class="muted">(${esc(s.current.text)})</span>` : '<span class="muted">no enchant</span>'}${simLine(s)}</span></div>
+      <table style="table-layout:fixed"><colgroup><col style="width:34px"><col style="width:30%"><col style="width:64px">${enchSim ? '<col style="width:84px">' : ""}<col><col style="width:84px"><col style="width:74px"></colgroup>
+      <thead><tr><th></th><th>Enchant</th><th class="num">Points</th>${enchSim ? `<th class="num">${esc(lab)} (sim)</th>` : ""}<th>How to get it</th><th class="num">Cost</th><th class="num">Effort</th></tr></thead><tbody>
+        <tr class="${!ch[s.slot] ? "pick" : ""}"><td><input type="radio" name="e-${s.slot}" value="" ${!ch[s.slot] ? "checked" : ""} aria-label="Keep what's on"></td>
+          <td colspan="${enchSim ? 6 : 5}" class="muted small">${s.current ? "keep " + esc(s.current.name) : "leave it unenchanted"}</td></tr>
+        ${enchOptions(s.slot).map((o) => { const r = (enchSim && enchSim.results[s.slot] || {})[o.id];
+          const on = String(ch[s.slot] || "") === String(o.id), h = o.how;
+          return `<tr class="${on ? "pick" : ""} ${o.current ? "now" : ""}">
+            <td><input type="radio" name="e-${s.slot}" value="${o.id}" ${on ? "checked" : ""} aria-label="${esc(o.name)}"></td>
+            <td><div>${esc(o.name.replace(/^Enchant [^-]+- /, ""))}${o.current ? ' <span class="have small">on now</span>' : ""}</div><div class="muted small">${esc(o.text)}</div></td>
+            <td class="num ${o.gain > 0 ? "gain" : "muted"}">${o.current ? "-" : sg(o.gain)}</td>
+            ${enchSim ? `<td class="num">${!r ? "" : r.status !== "ok" ? `<span class="muted" title="${esc(r.reason)}">n/a</span>` : `<span class="${r.delta > 0 ? "sim-up" : r.delta < 0 ? "sim-down" : "muted"}">${sg(r.delta)}</span>`}</td>` : ""}
+            <td class="small">${h.yours ? '<span class="have">you can do it</span>' : `${esc(h.way)} · <span class="muted">${esc(h.where)}</span>`}
+              ${h.flags.length ? `<div class="noise">${esc(h.flags[0])}</div>` : ""}</td>
+            <td class="num small" title="${esc(h.detail)}">${h.gold ? gold(h.gold) : "-"}</td>
+            <td class="num small">${h.raid ? "raid" : h.hours == null ? "?" : hours(h.hours)}</td></tr>`; }).join("")}
+      </tbody></table></div>`).join("")}`;
+  el.querySelectorAll('input[type=radio][name^="e-"]').forEach((r) => r.onchange = () => {
+    const ch = enchChoices(), sl = r.name.slice(2);
+    if (r.value) ch[sl] = r.value; else delete ch[sl];
+    save(); enchPlan = null; planResult = null; enchTab();
+  });
+  if ($("enchClear")) $("enchClear").onclick = () => { state.enchPicks[enchKey()] = {}; save(); enchPlan = null; planResult = null; enchTab(); };
+  $("enchBest").onclick = () => {
+    const ch = enchChoices();
+    for (const s of ench.slots) {
+      const res = enchSim && enchSim.results[s.slot] || {};
+      const val = (o) => enchSim ? ((res[o.id] || {}).delta ?? -1e9) : o.gain;
+      const best = s.options.filter((o) => !o.current).sort((a, b) => val(b) - val(a))[0];
+      if (best && val(best) > 0) ch[s.slot] = String(best.id); else delete ch[s.slot];
+    }
+    save(); enchPlan = null; planResult = null; enchTab();
+  };
+  if ($("enchSimAll")) $("enchSimAll").onclick = () => runEnchantSim(false);
+  if ($("enchSimPlan")) $("enchSimPlan").onclick = () => runEnchantSim(true);
+}
+
+// -- sim settings: the WoWSims rotation and fight, viewable and editable ---------------
+let setup = null, setupFor = null;
+
+async function loadSetup(force) {
+  const info = data.sim_info || {};
+  if (noSimHere()) return;
+  const el = $("evBody");
+  if (!info.spec) { el.innerHTML = `<div class="card muted">WoWSims isn't available for this spec.</div>`; return; }
+  if (!force && setup && setupFor === info.spec) { setupTab(); return; }
+  el.innerHTML = `<div class="card muted">Loading ${esc(info.spec_label)} settings ...</div>`;
+  try { setup = await api(`/api/sim_setup?spec=${encodeURIComponent(info.spec)}`); setupFor = info.spec; setupTab(); }
+  catch (e) { el.innerHTML = ""; showError(e.message); }
+}
+
+function setupTab(msg) {
+  const el = $("evBody"), u = setup;
+  if (!el || state.evalTab !== "setup") return;
+  const opts = Object.entries(u.spec_options).flatMap(([k, v]) => Object.entries(v || {}).map(([a, b]) => [a, b]));
+  const cons = Object.entries(u.consumables || {});
+  const nice = (k) => k.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase());
+  el.innerHTML = `<div class="card setup">
+    <p class="muted small" style="margin-top:0">What WoWSims uses for <b>${esc(u.spec_label)}</b>.
+      ${u.customized ? '<span class="where">your settings</span>' : "WoWSims defaults."}
+      Changes apply to every sim of this spec: upgrades, weapons and your best gear.</p>
+    ${msg ? `<p class="gain small">${esc(msg)}</p>` : ""}
+    <h3>Fight</h3>
+    ${u.fight ? `<label class="row">Length (seconds) <input id="fightLen" type="number" min="10" max="1800" step="10" value="${u.fight.duration}" style="width:100px"></label>
+        <span class="muted small">default ${u.fight.default_duration}s, ± ${u.fight.variation}s · target: ${esc(u.fight.targets.join(", ") || "-")}</span>`
+      : `<span class="muted small">This setup has no fight of its own; WoWSims uses its default encounter.</span>`}
+    <h3>Rotation values</h3>
+    ${u.vars.length ? `<p class="muted small">The knobs the rotation is written to be tuned with. Gold = changed from default.</p>
+      <div class="vars">${u.vars.map((v, i) => `<label class="${v.default != null && v.value !== v.default ? "changed" : ""}" title="${esc(v.kind)}; default ${esc(v.default ?? "-")}">
+        <span>${esc(v.name)}</span><input data-var="${i}" value="${esc(v.value)}" placeholder="${esc(v.default ?? "")}"></label>`).join("")}</div>`
+      : `<p class="muted small">This rotation has no tunable values; edit the text below to change it.</p>`}
+    <details ${u.custom_rotation ? "open" : ""}><summary><b>Rotation text</b> ${u.custom_rotation ? '<span class="where">edited</span>' : ""}</summary>
+      <p class="muted small">WoWSims' own rotation (SIML): <code>prepull:</code> runs before the pull,
+        <code>priority:</code> is checked top to bottom and the first action that can go, goes. Lines starting
+        <code>///</code> are notes. WoWSims checks your edits before they're saved.</p>
+      <textarea id="rotText" spellcheck="false">${esc(u.rotation_text)}</textarea></details>
+    <div class="row" style="margin-top:12px">
+      <button class="primary" id="setupSave">Save settings</button>
+      <button id="setupReset" ${u.customized ? "" : "disabled"}>Back to WoWSims defaults</button>
+    </div>
+    ${opts.length || cons.length || u.reaction_ms != null ? `<details style="margin-top:12px"><summary>Also in this setup (read-only)</summary><div class="kv2" style="margin-top:6px">
+      ${u.reaction_ms != null ? `<span class="muted">Reaction time</span><span>${u.reaction_ms} ms</span>` : ""}
+      ${opts.map(([k, v]) => `<span class="muted">${esc(nice(k))}</span><span>${esc(typeof v === "object" ? JSON.stringify(v) : String(v))}</span>`).join("")}
+      ${cons.map(([k, v]) => `<span class="muted">${esc(nice(k))}</span><span>${esc(typeof v === "object" ? JSON.stringify(v) : String(v))}</span>`).join("")}
+    </div></details>` : ""}
+  </div>`;
+  el.querySelectorAll(".vars input").forEach((inp) => inp.oninput = () => {
+    const v = u.vars[+inp.dataset.var];
+    inp.parentElement.classList.toggle("changed", v.default != null && inp.value.trim() !== v.default);
+  });
+  $("setupSave").onclick = () => saveSetup(false);
+  $("setupReset").onclick = () => { if (confirm("Put back WoWSims' default rotation and fight for this spec?")) saveSetup(true); };
+}
+
+async function saveSetup(reset) {
+  showError("");
+  const u = setup, body = {spec: u.spec, reset};
+  if (!reset) {
+    body.vars = {};
+    document.querySelectorAll("#evBody .vars input").forEach((inp) => { body.vars[u.vars[+inp.dataset.var].name] = inp.value; });
+    // a changed rotation text brings its own values: don't send the old fields over it
+    if ($("rotText").value.trim() !== u.rotation_text.trim()) { body.rotation_text = $("rotText").value; body.vars = {}; }
+    if ($("fightLen")) body.duration = $("fightLen").value;
+  }
+  $("setupSave").disabled = true;
+  try {
+    setup = await api("/api/sim_setup", POST(body));
+    // sims run with the old settings are out of date now
+    const had = !!(data.sim || data.sim_single || data.weapons);
+    delete data.sim_single; delete data.weapons;
+    setupTab((reset ? "Back to WoWSims defaults." : "Saved.") + (had ? " Earlier sim results used the old settings: sim again." : ""));
+  } catch (e) { showError(e.message); $("setupSave").disabled = false; }
+}
+
+// -- BiS: Wowhead's lists for this spec, against what you have ---------------------------
+let bis = null, bisFor = null;
+const bisKey = () => `${state.slug}|${data.role}`;
+
+async function loadBis(refresh, then) {
+  const show = then || bisTab;
+  if (!refresh && bis && bisFor === bisKey()) { show(); return; }
+  const info = data.bis_info || {};
+  const target = then ? $("slotBis") : $("evBody");
+  if (!info.known) { if (target) target.innerHTML = `<div class="card muted">No Wowhead BiS guide is known for ${esc(data.role_label)}.</div>`; return; }
+  if (target) target.innerHTML = `<div class="card muted">Getting Wowhead's ${esc(data.role_label)} BiS list${info.cached ? "" : " (first time: fetched from Wowhead, then kept for a week)"} ...</div>`;
+  setLoading(true, "Reading Wowhead's BiS list ...");
+  try {
+    const q = new URLSearchParams({slug: state.slug, role: data.role, refresh: refresh ? "1" : "", ...filterSettings()});
+    bis = await api(`/api/bis?${q}`); bisFor = bisKey();
+    show();
+  } catch (e) { if (target) target.innerHTML = `<div class="card muted">${esc(e.message)}</div>`; }
+  finally { setLoading(false); }
+}
+
+function bisItem(o, slot) {
+  const url = (bis.icons || {})[String(o.id)];
+  const it = o.item || {id: o.id, name: o.name, quality: o.quality, stats: {}, effects: []};
+  const cur = data.slots.find((x) => x.slot === slot);
+  const inSet = cur && cur.current && cur.current.id === o.id;
+  let how;
+  if (isHidden(o.id) && !inSet && !o.have) {
+    return `<span class="wpn" style="opacity:.55">${url ? `<img src="${esc(url)}" alt="">` : ""}${itemName(it, slot)}</span>
+      <div class="small"><span class="muted">hidden: you marked it as not in the game</span> · ${hideBtn(it, "unhide", true)}</div>`;
+  }
+  if (inSet) how = `<span class="have">✓ in your gear</span>`;
+  else if (o.have) how = `<span class="have">you have it</span> <span class="where">${esc(o.have === "equipped" ? "wearing" : o.have)}</span>`;
+  else if (o.wh_kind === "tbc") how = `<span class="muted" title="Wowhead's guide lists its source as TBC: it isn't obtainable yet">not in the game yet (Wowhead: TBC)</span>`;
+  else if (o.wh_kind === "raid" && (!o.source || o.source.type !== "ah"))
+    how = `${tag("raid")}<span class="muted">Wowhead: ${esc(o.wh_source)}</span> · no estimate`;
+  else if (o.source) how = `${tag(o.source.group)}${esc(o.source.type)} · ${o.source.instance ? instanceTag(o.source) + " " : ""}<span class="muted">${esc(o.wh_source ? "Wowhead: " + o.wh_source : o.source.where)}</span> · ${hours(o.hours)}${o.ah ? ` · AH ${gold(o.ah.gold)}${o.ah.avg ? ` (avg ${gold(o.ah.avg)})` : ""}` : ""}`;
+  else if (o.wh_source) how = `<span class="muted" title="Where Wowhead's guide says it comes from; this finder has no effort estimate for it">Wowhead: ${esc(o.wh_source)}</span>`;
+  else how = `<span class="muted">source unknown</span>`;
+  const gain = o.blocked && !inSet ? `<span class="muted">${esc(o.blocked)}</span>` : o.gain == null || inSet ? "" : `<span class="${o.gain > 0 ? "gain" : "sim-down"}" title="Points for ${esc(data.role_label)} by this finder's stat weights, against your best gear">${o.gain > 0 ? "+" : ""}${o.gain} pts</span>`;
+  return `<span class="wpn">${url ? `<img src="${esc(url)}" alt="">` : ""}${itemName(it, slot)}</span>
+    ${!o.usable ? '<span class="muted small"> · not usable yet</span>' : ""}
+    <div class="small">${how}${gain ? ` · ${gain}` : ""}${!inSet && !o.have ? ` · ${hideBtn(it, "hide")}` : ""}</div>`;
+}
+
+function bisTab() {
+  const el = $("evBody"), b = bis;
+  if (!el || state.mode !== "eval" || state.evalTab !== "bis") return;
+  if (!b || b.error || !Array.isArray(b.slots)) {
+    el.innerHTML = `<div class="card muted">${esc((b && b.error) || "No BiS list loaded.")}</div>`;
+    return;
+  }
+  const sets = Array.isArray(b.sets) ? b.sets : [];
+  b.slots.forEach((x) => { x.picks = x.picks || {}; x.options = x.options || []; });
+  const setName = sets.includes(state.bisSet) ? state.bisSet : sets[0];
+  const rows = b.slots.filter((x) => x.picks[setName] || x.options.length);
+  const owned = rows.filter((x) => x.picks[setName] && (x.picks[setName].have ||
+    ((data.slots.find((y) => y.slot === x.slot) || {}).current || {}).id === x.picks[setName].id)).length;
+  const total = rows.filter((x) => x.picks[setName]).length;
+  el.innerHTML = `<div class="card">
+    <div class="row"><span class="small">From <a href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.title)}</a>
+        <span class="muted">· read ${ago(b.fetched)}</span></span><span class="grow"></span>
+      <button id="bisRefresh" class="small">Get it again from Wowhead</button></div>
+    <div class="row" style="margin-top:8px">${sets.length ? `<div class="seg">${sets.map((n) => `<button aria-pressed="${n === setName}" data-set="${esc(n)}">${esc(n)}</button>`).join("")}</div>` : ""}
+      ${setName ? `<span><b>You have ${owned} of ${total}</b> <span class="muted">pieces</span></span>` : `<span class="muted small">This guide has no full gear set, only ranked options per slot.</span>`}</div>
+    <p class="note">Points are this finder's stat weights against your best gear. Where they disagree with Wowhead, the
+      guide is weighing set bonuses, procs or mana that the weights don't see. Click a slot on the gear sheet for all its options.</p>
+    <table><thead><tr><th>Slot</th><th>Your gear</th><th>${setName ? `"${esc(setName)}"` : "Top pick"}</th></tr></thead><tbody>
+    ${rows.map((x) => {
+      const pick = setName ? x.picks[setName] : x.options[0];
+      return `<tr><td class="muted">${esc(x.slot_name)}</td>
+        <td>${x.current ? itemName(x.current, x.slot) : '<span class="muted">empty</span>'}</td>
+        <td>${pick ? bisItem(pick, x.slot) : '<span class="muted">-</span>'}</td></tr>`;
+    }).join("")}</tbody></table></div>`;
+  el.querySelectorAll("[data-set]").forEach((bt) => bt.onclick = () => { state.bisSet = bt.dataset.set; save(); bisTab(); });
+  $("bisRefresh").onclick = () => loadBis(true);
+}
+
+// -- bags & bank (footer) ----------------------------------------------------------------------
+function invPanel() {
+  const o = data.owned, inv = o.inventory;
+  $("invSum").textContent = inv ? `Bags & bank: ${inv.bags} in bags, ${inv.bank} in the bank` : "Bags & bank: not synced";
+  $("invBox").innerHTML = `
+    ${inv ? `<p>${inv.bags} pieces in bags (${ago(inv.bags_time)}), ${inv.bank} in the bank (${inv.bank_time ? ago(inv.bank_time) : "never opened"}) <span class="muted">· ${esc(inv.source)}</span></p>` : ""}
+    ${(o.notes || []).length ? `<ul class="flags">${o.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
+    <p class="muted">Blizzard's API only shows what you wear. The <b>Gear Finder Sync</b> addon records your bags and bank
+      (open the bank once, then <code>/reload</code>)${HOSTED() ? "" : `; its saved file is read automatically${status.addon_files.length ? "" : " once WoW has written it"}`}.
+      ${HOSTED() ? "Then" : "Or"} type <code>/gfs export</code> in game and paste the text here.</p>
+    <div class="row">${HOSTED()
+      ? `<a class="link" href="/addon.zip" download>Download the addon</a> <span class="muted small">(unzip it into World of Warcraft/_(unzip it into World of Warcraft/_classic_/Interface/AddOns)lt;game(unzip it into World of Warcraft/_classic_/Interface/AddOns)gt;_/Interface/AddOns)</span>`
+      : `<button id="addonBtn">Install the addon into WoW</button>`}</div>
+    <textarea id="pasteBox" placeholder="GFS1;..."></textarea>
+    <button id="pasteBtn" class="primary">Use this export</button>`;
+  if ($("addonBtn")) $("addonBtn").onclick = async () => {
+    showError("");
+    try { const r = await api("/api/addon", POST({}));
+          alert("Installed:\n" + r.installed.join("\n") + "\n\nIn game: enable Gear Finder Sync, open your bank, /reload.");
+          await loadStatus(); }
+    catch (e) { showError(e.message); }
+  };
+  $("pasteBtn").onclick = async () => {
+    showError("");
+    try { await api("/api/inventory", POST({slug: state.slug, text: $("pasteBox").value})); await run(false); }
+    catch (e) { showError(e.message); }
+  };
+}
+
+// -- page ----------------------------------------------------------------------------------------
+function setMode(m) {
+  state.mode = m; save();
+  document.querySelectorAll("#modeSeg button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === m)));
+}
+
+function render() {
+  const c = data.character;
+  $("welcome").classList.add("hidden");
+  ["result", "foot", "who", "modeSeg", "specFld", "filters", "refreshBtn"].forEach((id) => $(id).classList.remove("hidden"));
+  $("cName").textContent = c.name;
+  $("cLine").textContent = `${c.level} ${c.race} ${c.class} · ${c.spec || "no talents"} · ${c.faction} · imported ${ago(c.fetched)}`;
+  $("charSum").textContent = "Switch character";
+  const active = (data.spec_options.find((o) => o.active) || {}).label || data.role_label;
+  $("role").innerHTML = `<option value="">${esc(active)} (your talents)</option>` +
+    data.spec_options.map((o) => `<option value="${esc(o.role)}">${esc(o.label)}${o.sim ? "" : " (no sim)"}</option>`).join("");
+  $("role").value = state.role && data.spec_options.some((o) => o.role === state.role) ? state.role : "";
+  $("metricFld").classList.toggle("hidden", !(data.sim_info && data.sim_info.tank));
+  if (bis && bisFor !== bisKey()) bis = null;
+  if (setup && setupFor !== (data.sim_info || {}).spec) setup = null;
+  if (ench && enchFor !== enchKey()) { ench = null; enchSim = null; enchPlan = null; }
+  setMode(state.mode === "eval" ? "eval" : "suggest");
+  renderSheet();
+  renderPane();
+  invPanel();
+
+  $("weights").innerHTML = Object.entries(data.weights).filter(([, v]) => v)
+    .map(([k, v]) => `<div>${esc(statName(k))}: <b>${v}</b></div>`).join("");
+  $("unscored").textContent = data.meta.unscored_stats.length
+    ? "Not counted for this role: " + data.meta.unscored_stats.map(statName).join(", ") : "";
+  $("metaLine").textContent = `Checked ${data.meta.candidates} items you can use; ` +
+    `${data.meta.upgrades} are upgrades. Item sources: ForeverDB ${data.meta.foreverdb}. ` +
+    (data.meta.prices && data.meta.prices.source
+      ? `AH prices: ${data.meta.prices.source}, updated ${ago(data.meta.ah_last_scan)}.`
+      : "AH prices: unavailable, so auction sources are skipped.") +
+    ((data.meta.prices && data.meta.prices.notes.length) ? " " + data.meta.prices.notes.join(" ") : "");
+}
+
+document.querySelectorAll("#modeSeg button").forEach((b) => b.onclick = () => {
+  setMode(b.dataset.mode); if (b.dataset.mode === "eval") selSlot = null;
+  renderSheet(); renderPane();
+});
+$("importForm").onsubmit = (e) => { e.preventDefault(); importChar($("charName").value); };
+$("welcomeForm").onsubmit = (e) => { e.preventDefault(); importChar($("welcomeName").value); };
+// the desktop window: closing it is how you stop, and every web link opens in your
+// normal browser (never inside the app window)
+if (DESKTOP) {
+  $("quitBtn").classList.add("hidden");
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest && e.target.closest("a[href]");
+    if (!a || !/^https?:/i.test(a.getAttribute("href"))) return;
+    e.preventDefault();
+    bridge().then((b) => b.open_url(a.href));
+  });
+}
+$("quitBtn").onclick = async () => {
+  if (HOSTED()) { location.href = "/signout"; return; }
+  if (!confirm("Stop the gear finder? Start it again from your app menu (or the AppImage) when you need it.")) return;
+  try { await request("/api/quit", POST({})); } catch (e) { /* it's gone already */ }
+  document.body.innerHTML = `<div class="panel" style="max-width:520px;margin:80px auto;text-align:center">
+    <h2>Gear finder stopped</h2><p class="muted">You can close this tab.</p></div>`;
+};
+$("applyBtn").onclick = () => { readControls(); $("filters").open = false; run(false); };
+$("role").onchange = () => { readControls(); run(false); };
+$("metric").onchange = () => { readControls(); if (data && data.sim) runSim(); };
+$("refreshBtn").onclick = () => { $("charPop").open = false; run(true); };
+// close the drop-downs when clicking elsewhere
+document.addEventListener("click", (e) => {
+  for (const id of ["filters", "charPop"]) if ($(id).open && !$(id).contains(e.target)) $(id).open = false;
+});
+
+loadStatus().then(() => { if (state.slug) run(false); }).catch((e) => showError(e.message));
+</script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+siml 1
+spec dps_warrior
+talents "30303213102-050530035122100231"
+use "apls/fury.apl.siml"
+
+// Not shipped by WoWSims Forever: the site's Fury defaults, with its Fury APL.
+settings:
+  race orc
+  reaction_time 150ms 350ms
+  distance_from_target 5
+  starting_rage 50
+  use_battle_shout
+  default_stance berserker
+
+consumables:
+  flask flask_of_natural_aggression
+  food smoked_desert_dumplings
+  mh_imbue elemental_sharpening_stone
+  oh_imbue elemental_sharpening_stone
+  extra goblin_sapper_charge, juju_power, juju_might, dragonbreath_chili
+  elixir elixir_of_the_mongoose
+  resource_pot mighty_rage_potion
+
+buffs:
+  greater_blessing_of_kings
+  greater_blessing_of_might 1
+
+raid_buffs:
+  power_word_fortitude, mark_of_the_wild, windfury_totem, leader_of_the_pack
+  strength_of_earth_totem 1
+  grace_of_air_totem 1
+
+debuffs: gift_of_arthas, expose_armor, faerie_fire, sunder_armor, curse_of_recklessness
+
+sim: iterations 25000

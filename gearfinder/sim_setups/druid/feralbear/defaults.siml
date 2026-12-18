@@ -1,0 +1,48 @@
+siml 1
+spec feral_bear_druid
+talents "-50230332123110125511-055"
+use "gear_sets/bear.gear.siml"
+use "apls/adaptive.apl.siml"
+
+settings:
+  race tauren
+  profession1 engineering
+  profession2 blacksmithing
+  reaction_time 150ms 350ms
+  in_front_of_target
+  distance_from_target 25
+  // Every tank spec takes Protection Warrior's healing model.
+  healing_model(hps=550,
+      cadence_seconds=0.63,
+      cadence_variation=1.45,
+      absorb_frac=0.033,
+      burst_window=6,
+      inspiration_uptime=0.53)
+  tanks player1
+  assume_bleed_active
+
+consumables:
+  flask flask_of_natural_precision
+  food savory_turtle_stew
+  conjured major_healthstone
+  extra goblin_sapper_charge, juju_might, lung_juice_cocktail, juju_power, rumsey_rum_black_label
+  elixir gift_of_arthas, elixir_of_the_phalanx, elixir_of_the_mongoose, trolls_blood_elixir
+  defensive_pot greater_stoneshield_potion
+  offensive_pot mighty_rage_potion
+
+buffs:
+  greater_blessing_of_kings, thorns
+  greater_blessing_of_might 1
+
+party_buffs: devotion_aura, mana_spring_totem, retribution_aura
+
+raid_buffs:
+  arcane_intellect, prayer_of_spirit, mark_of_the_wild, power_word_fortitude, shadow_protection
+  strength_of_earth_totem 1
+  grace_of_air_totem 1
+  windfury_totem
+  battle_shout 1
+
+debuffs: judgement_of_light, judgement_of_wisdom, expose_armor, sunder_armor, vindication
+
+sim: iterations 25000

@@ -1,0 +1,42 @@
+# Gear Finder for a few friends. Setup: README, "Hosting for friends (Docker)".
+services:
+  gearfinder:
+    build: .
+    image: gearfinder:latest
+    container_name: gearfinder
+    restart: unless-stopped
+    env_file: .env                 # Blizzard keys and the public address (see .env.example)
+    volumes:
+      - gearfinder-data:/data      # item data, WoWSims, characters, invites
+    ports:
+      # Only this machine can reach it directly; point your Cloudflare tunnel's public
+      # hostname at http://localhost:8765 (or at http://gearfinder:8765 when cloudflared
+      # runs in Docker on the same network, e.g. the "tunnel" service below).
+      - "127.0.0.1:8765:8765"
+    read_only: true
+    tmpfs:
+      - /tmp                       # WoWSims' scratch files
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    deploy:
+      resources:
+        limits:
+          cpus: "2"                # sims are CPU-heavy; keep some for your other containers
+          memory: 1g
+
+  # Optional: a cloudflared for this site alone, if you don't already run one.
+  # Create a tunnel in the Cloudflare dashboard (Zero Trust > Networks > Tunnels), give
+  # it a public hostname pointing at http://gearfinder:8765, put its token in .env as
+  # TUNNEL_TOKEN, then: docker compose --profile tunnel up -d
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    profiles: [tunnel]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    depends_on: [gearfinder]
+
+volumes:
+  gearfinder-data:

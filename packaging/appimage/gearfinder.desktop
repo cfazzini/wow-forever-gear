@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Gear Finder
+GenericName=WoW Forever upgrade finder
+Comment=Find your next gear upgrade in WoW Forever: how big it is and how hard it is to get
+Exec=gearfinder
+Icon=gearfinder
+Terminal=false
+Categories=Game;Utility;
+Keywords=wow;warcraft;gear;upgrade;bis;

@@ -1,0 +1,7 @@
+## Interface: 16001
+## Title: Gear Finder Sync
+## Notes: Remembers the gear you wear, carry and keep in the bank, for the Gear Upgrade Finder.
+## Version: 1.0.0
+## SavedVariables: GearFinderSyncDB
+
+GearFinderSync.lua

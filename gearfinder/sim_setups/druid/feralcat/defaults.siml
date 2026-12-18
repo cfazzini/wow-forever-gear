@@ -1,0 +1,42 @@
+siml 1
+spec feral_cat_druid
+talents "050021-53200032123012125001-055"
+use "gear_sets/cat.gear.siml"
+use "apls/adaptive.apl.siml"
+
+settings:
+  race tauren
+  profession1 engineering
+  profession2 enchanting
+  reaction_time 150ms 350ms
+  distance_from_target 25
+  assume_bleed_active
+
+consumables:
+  flask flask_of_natural_aggression
+  food swiftstrike_steak
+  conjured demonic_rune
+  explosive ez_thro_dark_bomb
+  mh_imbue dense_weightstone
+  extra juju_might, ground_scorpok_assay, goblin_sapper_charge, juju_power, rumsey_rum_black_label, dragonbreath_chili
+  elixir elixir_of_the_mongoose, elixir_of_the_phalanx, greater_mageblood_elixir, gift_of_arthas,
+      elixir_of_minor_force, greater_arcane_elixir, elixir_of_fire_power
+  resource_pot major_mana_potion
+  offensive_pot mighty_rage_potion
+
+buffs:
+  greater_blessing_of_kings
+  greater_blessing_of_might 1
+
+party_buffs: mana_spring_totem
+
+raid_buffs:
+  arcane_intellect, prayer_of_spirit, mark_of_the_wild, power_word_fortitude
+  strength_of_earth_totem 1
+  grace_of_air_totem 1
+  windfury_totem
+  battle_shout 1
+
+debuffs: judgement_of_wisdom, sunder_armor, gift_of_arthas, vindication
+
+sim: iterations 25000

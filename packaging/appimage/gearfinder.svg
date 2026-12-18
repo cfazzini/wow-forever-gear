@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Gear Finder: a shield with an up arrow (an upgrade) -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a2f38"/>
+      <stop offset="1" stop-color="#14171c"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="48" fill="url(#bg)"/>
+  <path d="M128 36 L204 64 V124 C204 170 172 204 128 222 C84 204 52 170 52 124 V64 Z"
+        fill="#1d2128" stroke="#e0b44c" stroke-width="12" stroke-linejoin="round"/>
+  <path d="M128 76 L170 124 H144 V172 H112 V124 H86 Z" fill="#57c46a"/>
+</svg>

@@ -1,0 +1,368 @@
+"""Upgrade finder tests: a tiny hand-made ForeverDB and character, no network.
+
+Run with:  python -m unittest discover tests
+"""
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import math
+import tempfile
+import unittest
+
+from gearfinder import gear as G
+from gearfinder import upgrades as U
+from gearfinder.foreverdb import ForeverDB
+
+
+def item_row(name, quality=3, req=55, ilvl=60, cls=4, sub=2, inv=1, fac=0, rep=0):
+    return [name, quality, req, ilvl, cls, sub, inv, 0, -1, 0, 0, -1, fac, rep]
+
+
+def blizz_item(iid, name, inv, stats, cls=4, sub=2, armor=0, dps=None):
+    p = {"item": {"id": iid}, "name": name, "quality": {"type": "RARE"},
+         "inventory_type": {"type": inv}, "item_class": {"id": cls},
+         "item_subclass": {"id": sub},
+         "stats": [{"type": {"type": k}, "value": v} for k, v in stats.items()]}
+    if armor:
+        p["armor"] = {"value": armor}
+    if dps:
+        p["weapon"] = {"dps": {"value": dps}}
+    return {"id": iid, "preview_item": p, "required_level": 50}
+
+
+FDB = {
+    "item": {
+        "1": item_row("Old Hat", ilvl=55),
+        "2": item_row("Boss Hat", ilvl=62),
+        "3": item_row("Raid Hat", ilvl=70, quality=4),
+        "4": item_row("Vendor Hat", ilvl=60, fac=5, rep=5),       # needs Honored
+        "5": item_row("Alliance Hat", ilvl=63, fac=509, rep=4),   # League of Arathor
+        "6": item_row("Crafted Hat", ilvl=61),
+        "7": item_row("Quest Hat", ilvl=64),
+        "8": item_row("World Hat", ilvl=62),
+        "9": item_row("Plate Hat", ilvl=80, sub=4),               # druids can't wear plate
+        "50": item_row("Leather", quality=1, cls=7, sub=0, inv=0),
+        "51": item_row("Dragon Head", quality=4, cls=12, sub=0, inv=0),
+    },
+    "npc": {"100": ["Boss A", None, 58, 58, 1], "101": ["Boss B", None, 58, 58, 1],
+            "102": ["Raid Boss", None, 63, 63, 3], "103": ["Quartermaster", "Supplies", 55, 55, 1],
+            **{str(200 + i): [f"Mob {i}", None, 55, 56, 0] for i in range(12)}},
+    "drop": {"2": [[100, 1000], [101, 1000]], "3": [[102, 2000]],
+             "4": [[103, 0]], "51": [[102, 10000]],
+             "8": [[200 + i, 0] for i in range(12)]},
+    "vend": {"4": [103], "50": [103]},
+    "nfac": {"103": "AH"},
+    "iprice": {"4": [100000, 20000], "50": [5000, 1000]},
+    "vp": {},
+    "rew": {"7": [700]},
+    "quest": {"700": ["Slay the Dragon", 60, 58], "699": ["Find the Head", 60, 58]},
+    "qx": {"700": [0, None, [699], None, None, None, 0, None, None, None],
+           "699": [0, None, None, None, None, None, 0, None, 51, None]},
+    "qflag": {}, "qwk": {}, "qstart": {}, "seen": {}, "rarenpc": {}, "nyi": {},
+    "recipe": {"9000": {"s": 165, "l": 250, "m": 6, "re": {"50": 4}}},
+    "rmade": {"6": [9000]}, "rname": {"9000": "Crafted Hat"},
+    "world": {}, "odrop": {}, "idrop": {}, "obj": {}, "dng": {}, "area": {}, "umap": {},
+    "bond": {"2": 1, "3": 1, "6": 2},
+    "rfac": {"5": "Friends", "509": "The League of Arathor"},
+    "fside": {"5": "b", "509": "a"},
+    "loc": {"c100": ["map", 229], "c101": ["map", 229], "c102": ["map", 409],
+            "c103": ["ui", 1]},
+    "meta": {"build": "2026-12-14"},
+}
+
+
+def character(**kw):
+    raw = {"slug": "test-char", "fetched": 0,
+           "profile": {"name": "Test", "surname": "Char", "level": 60,
+                       "character_class": {"name": "Druid"}, "race": {"name": "Tauren", "id": 6},
+                       "faction": {"type": "HORDE"}},
+           "equipment": {"equipped_items": [
+               {"slot": {"type": "HEAD"}, **blizz_item(1, "Old Hat", "HEAD",
+                                                       {"INTELLECT": 10})}]},
+           "specializations": {"specialization_groups": [
+               {"is_active": True, "specializations": [
+                   {"specialization": {"name": "Balance"}, "spent_points": 31}]}]},
+           "professions": {"primaries": [
+               {"profession": {"id": 165, "name": "Leatherworking"},
+                "tiers": [{"skill_points": 300, "max_skill_points": 300,
+                           "known_recipes": [{"name": "Crafted Hat"}]}]}]},
+           "reputations": {"reputations": [
+               {"faction": {"id": 5, "name": "Friends"}, "standing": {"tier": 4}}]},
+           "quests_completed": {"quests": []}}
+    raw.update(kw)
+    return U.parse_character(raw)
+
+
+class Basics(unittest.TestCase):
+    def test_slugify(self):
+        self.assertEqual(U.slugify("Fuzz Dio"), "fuzz-dio")
+        self.assertEqual(U.slugify(" fuzz-Dio "), "fuzz-dio")
+
+    def test_parse_item_cleans_stats(self):
+        d = blizz_item(9, "X", "HEAD", {"EXTRA_ARMOR": 40, "BONUS_STAT_SPELL_DAMAGE_VS_UNDEAD,": 5},
+                       armor=100)
+        it = G.parse_item(d)
+        self.assertEqual(it.stats["ARMOR"], 140)
+        self.assertIn("BONUS_STAT_SPELL_DAMAGE_VS_UNDEAD", it.stats)
+
+    def test_ratings_turn_percent_weights_into_rating_weights(self):
+        w = G.weights_for("caster", G.Ratings(hit=10, crit=14), cls="Druid")
+        self.assertAlmostEqual(w["HIT_RATING"], 1.2)          # 12 per 1 % / 10 rating
+        self.assertAlmostEqual(w["CRIT_RATING"], 10 / 14)
+        self.assertAlmostEqual(w["BONUS_STAT_NATURE_DAMAGE_DONE"], 0.6)
+        self.assertNotIn("SPELL_HEALING_DONE", w)
+
+    def test_role_from_spec(self):
+        self.assertEqual(G.role_for("Druid", "Restoration"), "healer")
+        self.assertEqual(G.role_for("Rogue", "Combat"), "melee_agi")
+        self.assertEqual(G.role_for("Priest", "Shadow"), "caster")
+
+    def test_proficiency(self):
+        self.assertTrue(G.can_use(11, 4, 2))     # druid, leather
+        self.assertFalse(G.can_use(11, 4, 4))    # druid, plate
+        self.assertFalse(G.can_use(11, 2, 7))    # druid, sword
+
+    def test_character(self):
+        c = character()
+        self.assertEqual((c.cls, c.cls_id, c.faction, c.spec), ("Druid", 11, "H", "Balance"))
+        self.assertIn("crafted hat", c.professions[165]["recipes"])
+
+
+class Gains(unittest.TestCase):
+    def setUp(self):
+        self.w = G.weights_for("caster")
+
+    def _char(self, gear):
+        c = character()
+        c.gear = gear
+        return c
+
+    def test_ring_replaces_the_weaker_one(self):
+        good = G.Item(1, "Good", stats={"SPELL_POWER": 20}, kind="FINGER")
+        weak = G.Item(2, "Weak", stats={"SPELL_POWER": 5}, kind="FINGER")
+        new = G.Item(3, "New", stats={"SPELL_POWER": 12}, kind="FINGER")
+        c = self._char({"FINGER_1": good, "FINGER_2": weak})
+        gain, base, rep, _ = U._gain(c, new, self.w, "FINGER_1")
+        self.assertEqual((gain, rep), (7, "Weak"))
+        gain, *_ = U._gain(c, good, self.w, "FINGER_1")       # already wearing it
+        self.assertEqual(gain, -math.inf)
+
+    def test_two_hander_replaces_both_hands(self):
+        mh = G.Item(1, "Rod", stats={"SPELL_POWER": 10}, kind="ONE_HAND")
+        oh = G.Item(2, "Orb", stats={"SPELL_POWER": 8}, kind="OFF_HAND")
+        staff = G.Item(3, "Staff", stats={"SPELL_POWER": 30}, kind="TWO_HAND")
+        c = self._char({"MAIN_HAND": mh, "OFF_HAND": oh})
+        gain, base, rep, _ = U._gain(c, staff, self.w, "MAIN_HAND")
+        self.assertEqual((gain, base), (12, 18))
+        # an off hand can't go with a two-hander
+        c = self._char({"MAIN_HAND": staff})
+        self.assertEqual(U._gain(c, oh, self.w, "OFF_HAND")[0], -math.inf)
+
+
+class Sources(unittest.TestCase):
+    def setUp(self):
+        self.fdb = ForeverDB(FDB)
+        self.char = character()
+        self.market = U.Market()
+        self.s = U.Settings()
+        self.f = U.SourceFinder(self.fdb, self.char, self.market, self.s)
+
+    def test_dungeon_drops_combine_per_run_and_share_loot(self):
+        src = self.f.find(2)[0]
+        p_run = 1 - 0.9 * 0.9                          # two bosses, 10 % each
+        self.assertEqual(src.group, "group")
+        self.assertIn("Blackrock Spire", src.where)
+        self.assertEqual((src.instance_kind, src.instance), ("dungeon", "Lower Blackrock Spire"))
+        self.assertAlmostEqual(src.hours, self.s.dungeon_hours * self.s.dungeon_share / p_run)
+
+    def test_blackrock_spire_halves(self):
+        self.assertEqual(U.brs_half("General Drakkisath"), U.UBRS)
+        self.assertEqual(U.brs_half("Rage Talon Captain"), U.UBRS)
+        self.assertEqual(U.brs_half("Highlord Omokk"), U.LBRS)
+        self.assertEqual(U.npc_place("Dark Keeper Uggel"), "Blackrock Depths")
+        self.assertEqual(U.npc_place("Darkmaster Gandling"), "Scholomance")
+        self.assertIsNone(U.npc_place("Nefarian"))
+
+    def test_dungeon_wings(self):
+        part = U.instance_part
+        self.assertEqual(part("Dire Maul", "King Gordok"), U.DM_NORTH)
+        self.assertEqual(part("Dire Maul", "Gordok Tribute"), U.DM_NORTH)        # the chest
+        self.assertEqual(part("Dire Maul", "Wildspawn Rogue"), U.DM_EAST)
+        self.assertEqual(part("Dire Maul", "Immol'thar"), U.DM_WEST)
+        self.assertEqual(part("Stratholme", "Baron Rivendare"), U.STRAT_UNDEAD)
+        self.assertEqual(part("Stratholme", "Crimson Monk"), U.STRAT_LIVE)
+        self.assertEqual(part("Stratholme", "Somebody New"), U.STRAT_LIVE)       # leftovers
+        self.assertEqual(part("Scholomance", "Darkmaster Gandling"), "Scholomance")
+
+    def test_dungeon_plan(self):
+        s = U.Settings()
+        big = G.Item(10, "Big Helm", kind="HEAD")
+        small = G.Item(11, "Small Helm", kind="HEAD")
+        ring = G.Item(12, "Ring", kind="FINGER")
+        def src(place, q):            # a dungeon source with chance q per run
+            return U.Source("drop", f"{place}: Boss", "x", s.dungeon_hours / q,
+                            group="group", instance=place, instance_kind="dungeon")
+        raid = U.Source("drop", "Molten Core: Rag", "x", 10, group="raid",
+                        instance="Molten Core", instance_kind="raid")
+        entries = [(big, "HEAD", 20, src("Scholomance", 0.5), None),
+                   (small, "HEAD", 10, src("Scholomance", 0.5), None),
+                   (ring, "FINGER_1", 4, src("Stratholme", 1.0), None)]
+        entries = [e for e in entries if U._dungeon(e[3])] + \
+                  [e for e in [(big, "HEAD", 99, raid, None)] if U._dungeon(e[3])]
+        plan = U.dungeon_plan(entries, s)
+        self.assertEqual([d["name"] for d in plan], ["Scholomance", "Stratholme"])
+        # same slot: the small helm only counts when the big one doesn't drop
+        self.assertAlmostEqual(plan[0]["ev"], 20 * 0.5 + 10 * 0.5 * 0.5)
+        self.assertAlmostEqual(plan[0]["p_any"], 0.75)
+        self.assertEqual(plan[0]["items"][0]["runs"], 2.0)
+
+    def test_raid_drop_is_marked_raid_and_filtered_by_default(self):
+        src = self.f.find(3)[0]
+        self.assertEqual(src.group, "raid")
+        self.assertEqual(src.instance_kind, "raid")
+        self.assertTrue(src.instance)
+        self.assertFalse(U._allowed(src, self.s))
+        self.assertTrue(U._allowed(src, U.Settings(include_raids=True)))
+
+    def test_hand_placed_raid_bosses_name_real_instances(self):
+        from gearfinder.foreverdb import INSTANCES
+        known = {name: kind for name, kind in INSTANCES.values()}
+        for npc, (kind, place) in U.NPC_INSTANCES.items():
+            if kind != "zone":
+                self.assertEqual(known.get(place), kind, npc)
+        self.assertEqual(U.NPC_INSTANCES["Nefarian"], ("raid", "Blackwing Lair"))
+        for npc, place in {**U.NPC_PLACES, **U.OBJ_PLACES}.items():
+            self.assertEqual(known.get(place), "dungeon", npc)
+        self.assertEqual(U.instance_part("Blackrock Spire", "Gizrul the Slavener"), U.LBRS)
+        self.assertEqual(U.instance_part("Stratholme", "Sothos and Jarien's Heirlooms"), U.STRAT_LIVE)
+
+    def test_raid_source_has_no_effort_and_sorts_last(self):
+        raid = self.f.find(3)[0]
+        self.assertTrue(raid.raid)
+        d = raid.as_dict()
+        self.assertIsNone(d["hours"])
+        self.assertTrue(d["raid"])
+        solo = U.Source("vendor", "town", "sold", 50.0)
+        self.assertFalse(solo.raid)
+        self.assertEqual(solo.as_dict()["hours"], 50.0)
+        # a raid-only item never outranks something you can actually go get
+        self.assertEqual(sorted([raid, solo], key=lambda x: (x.raid, x.hours))[0], solo)
+
+    def test_vendor_stock_is_not_a_drop_and_rep_is_checked(self):
+        srcs = self.f.find(4)
+        self.assertEqual([s.type for s in srcs], ["vendor"])
+        self.assertTrue(any("needs Honored with Friends (you're Friendly)" in f
+                            for f in srcs[0].flags))
+        self.assertAlmostEqual(srcs[0].hours, self.s.travel_hours + 10 / self.s.gold_per_hour
+                               + self.s.rep_hours_per_standing)
+
+    def test_other_sides_reputation_rewards_are_skipped(self):
+        self.assertEqual(self.f.find(5), [])
+
+    def test_known_recipe_is_crafted_from_vendor_mats(self):
+        src = self.f.find(6)[0]
+        self.assertEqual(src.type, "craft")
+        self.assertIn("you know it", src.where)
+        self.assertEqual(src.gold, 4 * 5000)
+
+    def test_quest_costs_the_items_its_chain_needs(self):
+        src = self.f.find(7)[0]
+        self.assertEqual(src.type, "quest")
+        self.assertEqual(src.group, "raid")          # the head comes from a raid boss
+        self.assertTrue(any("Dragon Head" in f for f in src.flags))
+
+    def test_completed_quest_is_not_offered_again(self):
+        self.char.completed = {700}
+        self.assertEqual([s for s in self.f.find(7) if s.type == "quest"], [])
+
+    def test_many_unrated_mobs_mean_a_world_drop(self):
+        srcs = self.f.find(8)
+        self.assertEqual([s.type for s in srcs], ["world"])
+
+
+class Finder(unittest.TestCase):
+    def test_end_to_end_ranks_the_cheap_upgrade_first(self):
+        fdb = ForeverDB(FDB)
+        char = character()
+        with tempfile.TemporaryDirectory() as d:
+            cache = U.ItemCache(f"{d}/items.sqlite")
+            items = {2: blizz_item(2, "Boss Hat", "HEAD", {"INTELLECT": 10, "SPELL_POWER": 20}),
+                     6: blizz_item(6, "Crafted Hat", "HEAD", {"INTELLECT": 10,
+                                                             "SPELL_POWER": 8}),
+                     7: blizz_item(7, "Quest Hat", "HEAD", {"SPELL_POWER": 40}),
+                     3: blizz_item(3, "Raid Hat", "HEAD", {"SPELL_POWER": 60}),
+                     9: blizz_item(9, "Plate Hat", "HEAD", {"SPELL_POWER": 99}, sub=4)}
+
+            class FakeApi:
+                def item(self, i):
+                    if i not in items:
+                        raise type("E", (Exception,), {"status": 404})()
+                    return items[i]
+
+            res = U.find_upgrades(fdb, char, cache, U.Market(), U.Settings(),
+                                  api=FakeApi())
+            names = [c["item"]["name"] for c in res["ranked"]]
+            self.assertEqual(names[0], "Crafted Hat")      # small gain, minutes of work
+            self.assertIn("Boss Hat", names)
+            self.assertNotIn("Raid Hat", names)             # raids off by default
+            self.assertNotIn("Quest Hat", names)            # its chain needs a raid drop
+            self.assertNotIn("Plate Hat", names)            # druids can't wear plate
+            self.assertEqual(res["role"], "caster")
+
+            # an item marked as not really in the game is never offered
+            res = U.find_upgrades(fdb, char, cache, U.Market(), U.Settings(),
+                                  api=FakeApi(), hidden={6})
+            names = [c["item"]["name"] for c in res["ranked"] + res["biggest"]]
+            self.assertNotIn("Crafted Hat", names)
+            self.assertIn("Boss Hat", names)
+
+
+class SettingsTest(unittest.TestCase):
+    def test_blank_form_fields_mean_not_set(self):
+        cfg = SimpleNamespace(extra={"gold_per_hour": 80})
+        s = U.Settings.from_config(cfg, gold_per_hour="", max_gold="", include_raids="1")
+        self.assertEqual(s.gold_per_hour, 80)
+        self.assertIsNone(s.max_gold)
+        self.assertTrue(s.include_raids)
+        self.assertEqual(U.Settings.from_config(cfg, max_gold="25").max_gold, 25)
+
+
+class EquipStatsTest(unittest.TestCase):
+    def test_equip_lines_become_stats(self):
+        st, left = G.equip_stats([
+            "Equip: Increases healing done by spells and effects by up to 37.",
+            "Equip: Increases damage and healing done by magical spells and effects by up to 8. "
+            "This effect is tripled in Forest and Grassland areas.",
+            "Equip: Restores 4 mana per 5 sec.",
+            "Use: Remove 1 Disarm effect from target ally."])
+        self.assertEqual(st, {"SPELL_HEALING_DONE": 37, "SPELL_POWER": 8, "MANA_REGENERATION": 4})
+        self.assertEqual(len(left), 2)          # the conditional line stays, and the Use:
+
+    def test_parse_item_counts_them(self):
+        it = G.parse_item({"id": 1, "name": "Seal", "spells": [
+            {"description": "Equip: Increases healing done by spells and effects by up to 37."}],
+            "stats": [{"type": {"type": "STAMINA"}, "value": 4}]})
+        self.assertEqual(it.stats, {"STAMINA": 4, "SPELL_HEALING_DONE": 37})
+        self.assertEqual(it.effects, [])
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class AddonGearTest(unittest.TestCase):
+    def test_addon_equipped_becomes_worn_gear(self):
+        from gearfinder.inventory import OwnedItem
+
+        class Cache:
+            def get_many(self, ids):
+                return {2: blizz_item(2, "Boss Hat", "HEAD", {"INTELLECT": 20})}
+        fdb = ForeverDB(FDB)
+        eq = {"HEAD": OwnedItem(item_id=2, enchant=2544, name="Boss Hat", where="equipped", slot="HEAD"),
+              "NECK": OwnedItem(item_id=999999, name="Unknown", where="equipped", slot="NECK")}
+        gear, notes = U.addon_gear(fdb, character(), eq, Cache())
+        self.assertEqual(list(gear), ["HEAD"])          # the unknown item is left out
+        hat = gear["HEAD"]
+        self.assertEqual((hat.id, hat.enchant, hat.where), (2, 2544, "equipped"))
+        self.assertEqual(hat.stats.get("INTELLECT"), 20)

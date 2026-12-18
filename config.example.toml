@@ -1,0 +1,41 @@
+# Copy to config.toml. Everything here is optional.
+
+[blizzard]
+# Blizzard API keys (free: https://develop.battle.net). Or set
+# BLIZZARD_CLIENT_ID / BLIZZARD_CLIENT_SECRET.
+region = "us"
+client_id = ""
+client_secret = ""
+
+[prices]
+# Auction prices from https://foreverprofiteer.com (hourly; asked item by item,
+# cached for an hour). false = skip auction house sources.
+forever_profiteer = true
+
+[addon]
+# Where the Gear Finder Sync addon's saved data is. Found automatically under
+# common WoW install folders (Wine, Lutris, Steam/Proton, Windows, macOS) if empty.
+# saved_variables = "/path/to/World of Warcraft/_forever_/WTF/Account/NAME/SavedVariables/GearFinderSync.lua"
+# wow_path = "/path/to/World of Warcraft"
+
+[gear]
+# Effort is estimated in hours; gold counts as time at gold_per_hour.
+gold_per_hour = 50            # what an hour of your time is worth in gold
+dungeon_hours = 1.0           # one 5-man run
+raid_hours = 3.0              # one raid night (weekly lockout)
+dungeon_share = 2.0           # ~how many people in the group also want the item
+raid_share = 5.0
+include_raids = false         # the page has a switch for these too
+include_pvp = false
+solo_only = false
+# hit_rating = 10             # Forever rating per 1 % hit / crit at level 60
+# crit_rating = 14
+# sim_top = 20                # upgrades checked by WoWSims (--sim / web button)
+# sim_iterations = 5000       # per gear set; same seed each run
+# tank_metric = "tmi"         # tanks: tmi (survival), tps (threat) or dtps
+
+# Stat weights per role (caster, healer, melee_str, melee_agi, hunter, feral, tank).
+# Points per 1 of the stat; hit_pct / crit_pct are per 1 %. Only list what you change.
+# [gear.weights.healer]
+# MANA_REGENERATION = 2.0
+# SPIRIT = 0.25

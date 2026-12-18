@@ -1,0 +1,43 @@
+siml 1
+spec protection_warrior
+talents "05-05050005-150531120300001351"
+use "apls/default.apl.siml"
+
+// Not shipped by WoWSims Forever: the site's Protection defaults (Balanced), with its
+// Generic APL.
+settings:
+  race orc
+  reaction_time 150ms 350ms
+  in_front_of_target
+  distance_from_target 5
+  default_stance defensive
+  // The healing model the site's tank specs share.
+  healing_model(hps=550,
+      cadence_seconds=0.63,
+      cadence_variation=1.45,
+      absorb_frac=0.033,
+      burst_window=6,
+      inspiration_uptime=0.53)
+  tanks player1
+
+consumables:
+  flask flask_of_natural_precision
+  food smoked_desert_dumplings
+  mh_imbue dense_weightstone
+  extra goblin_sapper_charge, rumsey_rum_black_label, juju_power, juju_might, dragonbreath_chili
+  elixir elixir_of_the_mongoose, gift_of_arthas, elixir_of_greater_fortitude, elixir_of_greater_defense
+  offensive_pot major_frenzy_potion
+
+buffs:
+  greater_blessing_of_kings
+  greater_blessing_of_might 1
+
+raid_buffs:
+  power_word_fortitude, mark_of_the_wild, windfury_totem, leader_of_the_pack, shadow_protection
+  strength_of_earth_totem 1
+  grace_of_air_totem 1
+
+debuffs:
+  curse_of_recklessness, faerie_fire, expose_armor, insect_swarm, curse_of_weakness, vindication
+
+sim: iterations 25000

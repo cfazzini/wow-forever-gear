@@ -1,0 +1,37 @@
+siml 1
+spec rogue
+talents "00530320201-3200132202012321551"
+use "apls/default.apl.siml" with ${Use Slice and Dice} = true
+
+// Not shipped by WoWSims Forever (its rogue page builds this setup in the browser):
+// the site's defaults for Combat Sinister Strike, with its "Direct APL" rotation.
+settings:
+  race orc
+  reaction_time 150ms 350ms
+  distance_from_target 5
+
+consumables:
+  flask flask_of_natural_precision
+  food swiftstrike_steak
+  conjured thistle_tea
+  mh_imbue elemental_sharpening_stone
+  oh_imbue elemental_sharpening_stone
+  mh_weapon_imbue deadly_poison_iv
+  oh_weapon_imbue instant_poison_vi
+  extra juju_might, juju_power, ground_scorpok_assay, dragonbreath_chili
+  elixir elixir_of_the_mongoose, elixir_of_greater_fortitude, elixir_of_minor_force
+  offensive_pot major_frenzy_potion
+
+buffs:
+  greater_blessing_of_kings
+  greater_blessing_of_might 1
+
+raid_buffs:
+  mark_of_the_wild, power_word_fortitude, windfury_totem, leader_of_the_pack
+  strength_of_earth_totem 1
+  grace_of_air_totem 1
+  battle_shout 1
+
+debuffs: curse_of_recklessness, gift_of_arthas, sunder_armor, curse_of_elements
+
+sim: iterations 25000
