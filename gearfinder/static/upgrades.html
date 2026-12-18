@@ -92,6 +92,9 @@
           background: radial-gradient(ellipse at center, #2a2418 0%, #15171c 75%); }
   .doll .grid { display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px; gap: 6px 10px; }
   .doll .col { display: flex; flex-direction: column; gap: 6px; }
+  .sheetsim { margin-top: 8px; font-size: 13px; }
+  .sheetsim .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .sheetsim .res { margin-top: 6px; padding: 8px 10px; border-radius: 8px; border: 1px solid #2c313a; background: #13161b; }
   .doll .weap { display: flex; justify-content: center; gap: 10px; margin-top: 10px; }
   .ds { position: relative; width: 48px; height: 48px; padding: 0; border-radius: 7px; border: 2px solid #555;
         background: #0c0d10 center/cover no-repeat; box-shadow: inset 0 0 6px #000; }
@@ -375,6 +378,7 @@
       <div class="seg viewseg" id="sheetView" role="group" aria-label="Which gear to show"></div>
       <div class="doll" id="doll"></div>
       <div class="hint" id="sheetHint"></div>
+      <div class="sheetsim hidden" id="sheetSim"></div>
     </aside>
     <section><div id="pane"></div><div id="planBar" class="planbar hidden"></div></section>
   </div>
@@ -1379,6 +1383,47 @@ function renderWeights() {
     ${keys.map((k) => `<tr><td>${esc(statName(k))}</td><td style="text-align:right"><b>${f(w[k] || 0)}</b></td><td class="muted" style="text-align:right">${f(std[k] || 0)}</td></tr>`).join("")}</table>`;
 }
 
+// "Sim this gear": WoWSims on exactly what the sheet shows, next to what you wear
+let sheetSims = {};
+const gearSig = (g) => G_ALL.map((sl) => g[sl] ? `${g[sl].id}:${g[sl].enchant || 0}` : "-").join(",")
+  + `|${state.slug}|${state.role || ""}|${state.metric || ""}|${(status && status.wowsims || {}).version || ""}`;
+function renderSheetSim(view) {
+  const el = $("sheetSim");
+  if (!canSim()) { el.classList.add("hidden"); return; }
+  el.classList.remove("hidden");
+  const r = sheetSims[gearSig(view.gear)];
+  const what = {worn: "what you wear", best: "the best owned set", sim: "the best set in sim", plan: "the gear with your plan"}[view.id] || "this gear";
+  let res = "";
+  if (r) {
+    const lab = metricShort(r.metric), f = (v) => (+v).toFixed(1);
+    const better = r.delta > 0, same = Math.abs(r.delta) < 0.05;
+    res = `<div class="res"><div><b>${f(r.shown.value)} ${esc(lab)}</b> <span class="muted">±${f(r.shown.se)}</span> for ${esc(what)}</div>
+      ${view.id === "worn" && !r.changed ? "" : `<div class="${same ? "muted" : better ? "sim-up" : "sim-down"}">${same ? "Same as" : (r.delta > 0 ? "+" : "") + f(r.delta) + (r.delta_pct != null ? ` (${r.delta_pct > 0 ? "+" : ""}${r.delta_pct}%)` : "") + " vs"}
+        what you wear (${f(r.worn.value)})</div>`}
+      ${r.skipped.map((x) => `<div class="small muted" style="margin-top:4px">${esc(x.name)} isn't simmed (${esc(x.reason)})${x.kept ? `; your ${esc(x.kept)} stands in for it` : "; that slot is left empty in the sim"}.</div>`).join("")}
+      <div class="small muted" style="margin-top:4px">${esc(r.spec_label)}, ${r.iterations} runs, WoWSims ${esc(r.version)}</div></div>`;
+  }
+  el.innerHTML = `<div class="row"><button class="small" id="sheetSimBtn">${r ? "Sim again" : "Sim this gear"}</button>
+    <span class="small muted">${r ? "" : `${esc(simLabel())} in WoWSims for ${esc(what)}`}</span></div>${res}`;
+  $("sheetSimBtn").onclick = () => simSheet(view);
+}
+async function simSheet(view) {
+  showError("");
+  setLoading(true, "Simming the gear on the sheet in WoWSims ...");
+  try {
+    const gear = {};
+    for (const sl of G_ALL) if (view.gear[sl]) {
+      const it = view.gear[sl];
+      gear[sl] = {id: it.id, name: it.name, kind: it.kind, enchant: it.enchant || 0};
+    }
+    const r = await api("/api/sim_gear", POST({slug: state.slug, role: state.role || "", metric: state.metric || "",
+      gear, settings: filterSettings()}));
+    sheetSims[gearSig(view.gear)] = r;
+    renderSheet();
+  } catch (e) { showError(e.message); }
+  finally { setLoading(false); }
+}
+
 let sheetItems = {};
 function renderSheet() {
   renderWeights();
@@ -1399,6 +1444,7 @@ function renderSheet() {
     : `What you wear: Blizzard's profile (${ago(wf.time)}; it updates after you log out). `;
   $("sheetHint").textContent = view.id === "worn" ? src + "Green numbers: the biggest upgrade for that slot. Click a slot to see all its options."
     : `${n} change${n === 1 ? "" : "s"} from what you wear, outlined in gold.`;
+  renderSheetSim(view);
   $("doll").querySelectorAll("button.ds[data-slot]").forEach((b) => {
     b.onmouseenter = () => showSlotTip(b.dataset.slot, b);
     b.onfocus = () => showSlotTip(b.dataset.slot, b);

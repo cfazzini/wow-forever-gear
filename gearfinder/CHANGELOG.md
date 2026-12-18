@@ -4,6 +4,9 @@ The site shows this list under "What's new". Newest first; each version is
 `## VERSION — DATE`, then one line per change. Lines starting "Admins:" are only shown
 to the site's admins.
 
+## 1.6.0 — 2026-12-18
+- "Sim this gear" under the gear sheet sims exactly what the sheet shows (what you wear, your best owned set, the best set in sim, or the gear with your plan) in WoWSims and compares it with what you wear.
+
 ## 1.5.0 — 2026-12-18
 - The version is at the bottom of the page, and "What's new" lists every change. A badge on it means something changed since you last looked.
 

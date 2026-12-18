@@ -887,6 +887,77 @@ class App:
         out["based_on"] = based_on
         return out
 
+    def sim_gear(self, slug: str, role: str | None, over: dict, metric: str | None,
+                 gear: dict) -> dict:
+        """Sim exactly the gear the page's gear sheet shows ({slot: item dict with id,
+        name, enchant}) next to what you wear. A piece WoWSims can't model keeps
+        what you wear in its slot, and is listed."""
+        raw, char, res = self._find(slug, role, over, False)
+        info = res["sim_info"]
+        res.pop("_gear", None)
+        owned = list(res.pop("_pool", None) or []) + list(self._owned.get(slug) or [])
+        if not info["available"]:
+            raise ValueError("Download WoWSims first (button on the page, or "
+                             "python -m gearfinder data --sim).")
+        if info["reason"]:
+            raise ValueError(info["reason"])
+        if not isinstance(gear, dict):
+            raise ValueError("No gear to sim.")
+        sd, spec = self.simdata, info["spec"]
+        metric = W.default_metric(spec, metric or self.cfg.extra.get("tank_metric"))
+        iters = int(self.cfg.extra.get("sim_iterations") or 5000)
+        # the real items (with their enchant and random suffix) where you own them
+        mine = [it for it in char.gear.values() if it is not None] + owned
+
+        def real(d: dict):
+            iid, ench = int(d.get("id") or 0), int(d.get("enchant") or 0)
+            same = [it for it in mine if it.id == iid]
+            for it in same:
+                if (it.enchant or 0) == ench:
+                    return it
+            return same[0] if same else G.Item(id=iid, name=str(d.get("name") or ""),
+                                                kind=str(d.get("kind") or ""), enchant=ench)
+
+        simmer = W.Simmer(sd, spec, raw, iters, char.gear, metric)
+        shown, skipped, changed = {}, [], 0
+        main = gear.get("MAIN_HAND") if isinstance(gear.get("MAIN_HAND"), dict) else None
+        for sl in G.SLOTS:
+            d = gear.get(sl)
+            if sl == "OFF_HAND" and main and main.get("kind") == "TWO_HAND":
+                d = None
+            worn = char.gear.get(sl)
+            if not isinstance(d, dict) or not str(d.get("id") or "").isdigit():
+                changed += worn is not None
+                continue
+            it = real(d)
+            sp, problem = W.spec_of_item(sd, it)
+            if problem:
+                kept = simmer.gear.get(sl) if worn is not None and worn.id != it.id else None
+                skipped.append({"slot": sl, "slot_name": G.SLOT_NAMES.get(sl, sl),
+                                "name": it.name or f"item {it.id}", "reason": problem,
+                                "kept": worn.name if kept else None})
+                if kept:
+                    shown[sl] = kept
+                continue
+            shown[sl] = sp
+            changed += worn is None or worn.id != it.id or (worn.enchant or 0) != (it.enchant or 0)
+        self._step("Simming the gear on the sheet in WoWSims ...")
+        simmer.prefetch([simmer.gear, shown],
+                        progress=lambda d, n: self._step(
+                            "Simming the gear on the sheet in WoWSims ...", d, n))
+        base, r = simmer.run(simmer.gear), simmer.run(shown)
+        sign = W.METRICS[metric][1]
+        delta = (r["value"] - base["value"]) * sign
+        return {"spec": spec, "spec_label": W.SPEC_LABELS.get(spec, spec), "metric": metric,
+                "metric_label": W.METRICS[metric][2], "higher_is_better": sign > 0,
+                "iterations": iters, "version": sd.version,
+                "worn": {"value": round(base["value"], 2), "se": base["se"]},
+                "shown": {"value": round(r["value"], 2), "se": r["se"], "metrics": r["metrics"]},
+                "delta": round(delta, 2),
+                "delta_pct": round(100 * delta / abs(base["value"]), 2) if base["value"] else None,
+                "changed": changed, "skipped": skipped,
+                "warnings": simmer.warnings + r["warnings"]}
+
     # -- enchants ---------------------------------------------------------------
     def _enchant_slots(self, char, base: dict, weights: dict) -> list[tuple]:
         """(slot, item, options) for every piece that can take an enchant worth having."""
@@ -1491,6 +1562,8 @@ def route(app: App, method: str, url: str, body: dict | None = None) -> tuple[in
         return _call(lambda: app.run(app.update_data, body.get("what", "all")))
     if path == "/api/sim":
         return _call(lambda: app.run(app.sim, *sim_args()))
+    if path == "/api/sim_gear":
+        return _call(lambda: app.run(app.sim_gear, *sim_args(), body.get("gear")))
     if path == "/api/sim_item":
         return _call(lambda: app.run(app.sim_item, *sim_args(), int(body.get("item_id") or 0)))
     if path == "/api/enchants":
