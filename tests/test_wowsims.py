@@ -539,3 +539,41 @@ class StatWeightTest(unittest.TestCase):
         self.assertIsNone(G.measured_overrides("caster", {"SPELL_DAMAGE_DONE": 0}))
         melee = G.measured_overrides("melee_agi", {"AGILITY": 2.0, "ATTACK_POWER": 0.8})
         self.assertEqual((melee["ATTACK_POWER"], melee["WEAPON_DPS"]), (0.4, 5.6))
+
+
+class TalentTreeTest(unittest.TestCase):
+    """The talents page's trees and its build checker."""
+    TREES = W.slim_trees([
+        {"name": "Balance", "talents": [
+            {"fancyName": "Starlight Wrath", "location": {"rowIdx": 0, "colIdx": 1}, "maxPoints": 5, "definitionId": 1},
+            {"fancyName": "Nature's Grasp", "location": {"rowIdx": 0, "colIdx": 2}, "maxPoints": 1, "definitionId": 2},
+            {"fancyName": "Improved Grasp", "location": {"rowIdx": 1, "colIdx": 2}, "maxPoints": 4, "definitionId": 3,
+             "prereqLocation": {"rowIdx": 0, "colIdx": 2}}]},
+        {"name": "Feral", "talents": [
+            {"fancyName": "Ferocity", "location": {"rowIdx": 0, "colIdx": 1}, "maxPoints": 5, "definitionId": 4}]},
+    ])
+
+    def test_slim(self):
+        t = self.TREES[0]["talents"][2]
+        self.assertEqual((t["name"], t["row"], t["col"], t["max"], t["pre"]), ("Improved Grasp", 1, 2, 4, [0, 2]))
+
+    def test_good_builds_are_tidied(self):
+        self.assertEqual(W.check_talents(self.TREES, "514-5", 20), "514-5")
+        self.assertEqual(W.check_talents(self.TREES, "500-0", 20), "5")
+        self.assertEqual(W.check_talents(self.TREES, "", 20), "")
+
+    def test_bad_builds_say_why(self):
+        for text, why in [("6", "only 5 ranks"), ("401", "needs 5 points"),
+                          ("504", "needs all of Nature's Grasp"), ("5-5", "the character has 8"),
+                          ("5x", "look like"), ("1-1-1", "look like"), ("0000", "only 3 talents")]:
+            with self.assertRaises(ValueError) as cm:
+                W.check_talents(self.TREES, text, 8)
+            self.assertIn(why, str(cm.exception), text)
+
+    def test_saved_build_is_simmed(self):
+        sd = SimpleNamespace(talents={"druid": [[1, 2, 3], [4]]},
+                             spec_settings=lambda spec: {"player": {"talentsString": "preset"}},
+                             items={}, enchants=set())
+        raw = {"profile": {"character_class": {"name": "Druid"}}}
+        s, _, _ = W.character_settings(sd, "balance_druid", {**raw, "_talents": {"balance_druid": "514"}}, {})
+        self.assertEqual(s["player"]["talentsString"], "514")

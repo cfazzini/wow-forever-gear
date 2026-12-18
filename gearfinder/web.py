@@ -70,7 +70,7 @@ class App:
         self._fdb: ForeverDB | None = None
         self._sim: W.SimData | None = None
         self._api = None
-        self._sim_base: dict[tuple, dict] = {}     # (slug, spec, metric) -> gear the sim chose
+        self._sim_base: dict[str, dict] = {}       # _key(slug, spec, metric) -> gear the sim chose
         self.wowhead = BIS.Wowhead(data / "bis")
         U.SIM_STATS = lambda iid: (W.base_stats(self.simdata, iid) if self.simdata else None)
         self.icon_path = data / "item_icons.json"
@@ -134,6 +134,10 @@ class App:
     @property
     def pins_path(self) -> Path:
         return self._own("pinned_items.json")        # items you chose to look at, per character
+
+    @property
+    def talents_path(self) -> Path:
+        return self._own("talents.json")             # talent builds you saved, per character & spec
 
     def status(self) -> dict:
         chars = []
@@ -294,6 +298,12 @@ class App:
     # -- sim verdicts: what WoWSims said about upgrades, kept between runs ----------
     # Per character, spec and metric, and only while the gear they were simmed against
     # stays the same (equip something new, or change the sim settings, and they go).
+    def _key(self, slug: str, spec: str, metric: str) -> str:
+        """What sim results are kept under: the character, spec and metric, and the
+        talents when you've saved your own build for that spec."""
+        t = self.saved_talents(slug).get(spec)
+        return f"{slug}|{spec}|{metric}" + (f"|t={t}" if t else "")
+
     @staticmethod
     def _gear_sig(items: dict) -> str:
         return ",".join(f"{sl}:{it.id}:{it.enchant or 0}" for sl, it in sorted(items.items())
@@ -314,7 +324,7 @@ class App:
                        best: bool = False) -> None:
         """Keep sim results ({item id: result}). best: base is the set the full sim
         chose from your bags and bank, remembered so later runs measure against it."""
-        key, sig = f"{slug}|{spec}|{metric}", self._gear_sig(base)
+        key, sig = self._key(slug, spec, metric), self._gear_sig(base)
         with self._verdict_lock:
             allv = self._verdicts()
             entry = allv.get(key) or {}
@@ -336,9 +346,9 @@ class App:
     def _base_for(self, slug: str, spec: str, metric: str, char) -> dict | None:
         """The set the full sim chose, this run or an earlier one (rebuilt from what you
         own now; None if a piece of it is gone or no full sim has run)."""
-        if (slug, spec, metric) in self._sim_base:
-            return self._sim_base[(slug, spec, metric)]
-        ids = (self._verdicts().get(f"{slug}|{spec}|{metric}") or {}).get("best")
+        if self._key(slug, spec, metric) in self._sim_base:
+            return self._sim_base[self._key(slug, spec, metric)]
+        ids = (self._verdicts().get(self._key(slug, spec, metric)) or {}).get("best")
         if not ids:
             return None
         have = {}
@@ -348,7 +358,7 @@ class App:
         if not all(int(i) in have for i in ids.values()):
             return None
         base = {sl: have[int(i)] for sl, i in ids.items()}
-        self._sim_base[(slug, spec, metric)] = base
+        self._sim_base[self._key(slug, spec, metric)] = base
         return base
 
     def _attach_verdicts(self, slug: str, char, res: dict) -> None:
@@ -360,7 +370,7 @@ class App:
         metric = W.default_metric(spec, self.cfg.extra.get("tank_metric"))
         base = self._base_for(slug, spec, metric, char) or \
             {sl: it for sl, it in char.gear.items() if it is not None}
-        entry = self._verdicts().get(f"{slug}|{spec}|{metric}") or {}
+        entry = self._verdicts().get(self._key(slug, spec, metric)) or {}
         if entry.get("sig") != self._gear_sig(base):
             return
         items, n = entry.get("items") or {}, 0
@@ -478,8 +488,121 @@ class App:
                                 -x["ilvl"], x["name"]))
         return {"items": out[:limit], "total": len(out)}
 
+    # -- talents: builds you try out on the talents page, saved per character & spec ----
+    def saved_talents(self, slug: str) -> dict:
+        try:
+            raw = json.loads(self.talents_path.read_text())
+        except (OSError, ValueError):
+            return {}
+        got = raw.get(slug) if isinstance(raw, dict) else None
+        return {k: v for k, v in got.items() if isinstance(v, str)} if isinstance(got, dict) else {}
+
+    def _with_talents(self, slug: str, raw: dict) -> dict:
+        saved = self.saved_talents(slug)
+        return {**raw, "_talents": saved} if saved else raw
+
+    def _talent_ctx(self, slug: str, role: str | None):
+        raw, char = self._character(slug, False)
+        sd = self.simdata
+        if sd is None:
+            raise ValueError("Download WoWSims first: the talent trees come with it.")
+        role_ = role or G.role_for(char.cls, char.spec)
+        spec = W.spec_for(char.cls, role_)
+        trees = W.talent_trees(sd, char.cls)
+        points = max(0, (char.level or 60) - 9)
+        return raw, char, sd, role_, spec, trees, points
+
+    def talents(self, slug: str, role: str | None) -> dict:
+        """The class's talent trees, the talents you play, WoWSims' preset for the spec,
+        and the build you saved for it (used by every sim)."""
+        raw, char, sd, role_, spec, trees, points = self._talent_ctx(slug, role)
+        ids = sd.talents.get(char.cls.lower(), [])
+        info = self._sim_info(char, role_)
+        return {"class": char.cls, "level": char.level, "points": points, "trees": trees,
+                "role": role_, "role_label": G.ROLE_LABELS.get(role_, role_),
+                "spec": spec, "spec_label": info.get("spec_label"),
+                "can_sim": bool(spec and info["available"] and not info["reason"]),
+                "reason": info["reason"],
+                "active": W.talents_string(raw, ids, None),
+                "for_spec": W.talents_string(raw, ids, spec) if spec else None,
+                "preset": W.preset_talents(sd, spec) if spec and spec in sd.specs else None,
+                "saved": self.saved_talents(slug).get(spec) if spec else None}
+
+    def save_talents(self, slug: str, role: str | None, text: str | None) -> dict:
+        """Use this build in every sim for the character and spec (None: go back to
+        the talents you play)."""
+        raw, char, sd, role_, spec, trees, points = self._talent_ctx(slug, role)
+        if not spec:
+            raise ValueError(f"WoWSims doesn't sim {G.ROLE_LABELS.get(role_, role_).lower()} "
+                             f"for {char.cls}s.")
+        text = W.check_talents(trees, text, points) if text else None
+        with self._pins_lock:
+            try:
+                allt = json.loads(self.talents_path.read_text())
+                allt = allt if isinstance(allt, dict) else {}
+            except (OSError, ValueError):
+                allt = {}
+            mine = {k: v for k, v in (allt.get(slug) or {}).items() if k != spec}
+            if text:
+                mine[spec] = text
+            if mine:
+                allt[slug] = mine
+            else:
+                allt.pop(slug, None)
+            self.talents_path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.talents_path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(allt, indent=1))
+            tmp.replace(self.talents_path)
+        log.info("  talents for %s (%s): %s", slug, spec, text or "the ones played")
+        return self.talents(slug, role)
+
+    def sim_talents(self, slug: str, role: str | None, over: dict, metric: str | None,
+                    builds: list) -> dict:
+        """Sim talent builds on what you wear, next to the talents you play."""
+        raw, char, sd, role_, spec, trees, points = self._talent_ctx(slug, role)
+        info = self._sim_info(char, role_)
+        if not spec or info["reason"]:
+            raise ValueError(info["reason"] or "WoWSims can't sim this.")
+        builds = [W.check_talents(trees, str(b), points) for b in builds if str(b or "").strip() != ""]
+        if not builds:
+            raise ValueError("Pick some talents to sim.")
+        if len(builds) > 6:
+            raise ValueError("Sim at most 6 builds at once.")
+        # what you wear, as the addon saw it when that's newer (same as the gear sheet)
+        _, char, res = self._find(slug, role, over, False)
+        res.pop("_gear", None)
+        res.pop("_pool", None)
+        metric = W.default_metric(spec, metric or self.cfg.extra.get("tank_metric"))
+        iters = int(self.cfg.extra.get("sim_iterations") or 5000)
+        gear = {sl: it for sl, it in char.gear.items() if it is not None}
+        played = {k: v for k, v in raw.items() if k != "_talents"}
+        simmers = [W.Simmer(sd, spec, played, iters, gear, metric)]
+        simmers += [W.Simmer(sd, spec, {**played, "_talents": {spec: b}}, iters, gear, metric)
+                    for b in builds]
+        msg = f"Simming {len(builds)} talent build{'s' if len(builds) != 1 else ''} in WoWSims ..."
+        self._step(msg)
+        jobs = W.run_batch(sd, [W._with_gear(sm.settings, sm.gear, iters) for sm in simmers],
+                           progress=lambda d, n: self._step(msg, d, n))
+        out = [sm._absorb(sm._key(sm.gear), j) for sm, j in zip(simmers, jobs)]
+        sign = W.METRICS[metric][1]
+        base = out[0]
+        ts = lambda sm: sm.settings["player"].get("talentsString")
+        rows = []
+        for sm, r in zip(simmers[1:], out[1:]):
+            d = (r["value"] - base["value"]) * sign
+            rows.append({"talents": ts(sm), "value": round(r["value"], 2), "se": r["se"],
+                         "delta": round(d, 2),
+                         "delta_pct": round(100 * d / abs(base["value"]), 2) if base["value"] else None})
+        return {"spec": spec, "spec_label": info["spec_label"], "metric": metric,
+                "metric_label": W.METRICS[metric][2], "higher_is_better": sign > 0,
+                "iterations": iters, "version": sd.version,
+                "played": {"talents": ts(simmers[0]), "value": round(base["value"], 2),
+                           "se": base["se"]},
+                "builds": rows, "warnings": simmers[0].warnings}
+
     def _find(self, slug: str, role: str | None, over: dict, refresh: bool) -> tuple:
         raw, char = self._character(slug, refresh)
+        raw = self._with_talents(slug, raw)
         s = U.Settings.from_config(self.cfg, **over)
         market = U.Market(self.profiteer)
         api = self.api if self.has_keys else None
@@ -648,7 +771,7 @@ class App:
             info["reason"] = sim["reason"] or "WoWSims isn't downloaded"
             return None, info
         sd, spec, metric = self.simdata, sim["spec"], sim["metric"]
-        key = f"{slug}|{spec}|{metric}"
+        key = self._key(slug, spec, metric)
         sig = f"{sd.version}|{self._gear_sig({sl: it for sl, it in char.gear.items() if it})}"
         entry = self._all_weights().get(key)
         if not entry or entry.get("sig") != sig:
@@ -763,7 +886,7 @@ class App:
                         opt_r = simmer.run({s_: W.spec_of_item(sd, i)[0] for s_, i in opt.items()
                                             if i is not None and W.spec_of_item(sd, i)[0]})
                 base_items = {k: v for k, v in opt.items() if v is not None}
-                self._sim_base[(slug, spec, metric)] = base_items
+                self._sim_base[self._key(slug, spec, metric)] = base_items
                 simmer.gear = {}
                 for sl, it in base_items.items():
                     sp, _ = W.spec_of_item(sd, it)
@@ -798,7 +921,7 @@ class App:
             simmer.close()
         W.attach(res, sim)
         self._save_verdicts(slug, spec, metric, base_items, sim["results"],
-                            best=(slug, spec, metric) in self._sim_base)
+                            best=self._key(slug, spec, metric) in self._sim_base)
         self._add_icons(res)
         return res
 
@@ -1177,7 +1300,7 @@ class App:
                     custom["duration"] = dur
             W.save_custom(sd, spec, custom)
         # sims picked under the old settings no longer hold
-        self._sim_base = {k: v for k, v in self._sim_base.items() if k[1] != spec}
+        self._sim_base = {k: v for k, v in self._sim_base.items() if k.split("|")[1] != spec}
         self._forget_verdicts(spec)
         self._forget_weights(spec)
         return W.sim_setup(sd, spec)
@@ -1545,6 +1668,8 @@ def route(app: App, method: str, url: str, body: dict | None = None) -> tuple[in
             return _call(lambda: app.search_items(q.get("slug", ""), q.get("q", "")))
         if path == "/api/admin":
             return _call(app.admin_info)
+        if path == "/api/talents":
+            return _call(lambda: app.run(app.talents, q.get("slug", ""), q.get("role") or None))
         if path == "/api/bis":
             slug, role = q.pop("slug", ""), q.pop("role", "")
             refresh = q.pop("refresh", "") == "1"
@@ -1562,6 +1687,12 @@ def route(app: App, method: str, url: str, body: dict | None = None) -> tuple[in
         return _call(lambda: app.run(app.update_data, body.get("what", "all")))
     if path == "/api/sim":
         return _call(lambda: app.run(app.sim, *sim_args()))
+    if path == "/api/talents":
+        return _call(lambda: app.run(app.save_talents, body.get("slug", ""), body.get("role") or None,
+                                     str(body.get("talents") or "")))
+    if path == "/api/sim_talents":
+        b = body.get("builds")
+        return _call(lambda: app.run(app.sim_talents, *sim_args(), b if isinstance(b, list) else []))
     if path == "/api/sim_gear":
         return _call(lambda: app.run(app.sim_gear, *sim_args(), body.get("gear")))
     if path == "/api/sim_item":

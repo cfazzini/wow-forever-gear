@@ -95,6 +95,20 @@
   .sheetsim { margin-top: 8px; font-size: 13px; }
   .sheetsim .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .sheetsim .res { margin-top: 6px; padding: 8px 10px; border-radius: 8px; border: 1px solid #2c313a; background: #13161b; }
+  .tal-trees { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 10px; }
+  .tal-tree { flex: 1 1 240px; min-width: 240px; border: 1px solid #2c313a; border-radius: 10px; padding: 8px;
+              background: #101216 center/cover no-repeat; }
+  .tal-tree h4 { margin: 0 0 6px; display: flex; justify-content: space-between; }
+  .tal-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .tal { position: relative; min-height: 46px; padding: 3px 4px 12px; border-radius: 6px; border: 1px solid #3a404b;
+         background: #181b21d9; color: #8a919c; font-size: 10.5px; line-height: 1.15; text-align: left; cursor: pointer; }
+  .tal.open { color: #d8dce3; border-color: #4c7a4c; }
+  .tal.some { color: #e9f6e0; border-color: #4fb34f; background: #1d2a1dd9; }
+  .tal.full { border-color: #e2b13c; background: #2a2414d9; color: #f5e7c0; }
+  .tal .rk { position: absolute; right: 4px; bottom: 1px; font-weight: 600; font-size: 10px; }
+  .tal.blank { visibility: hidden; }
+  .tal-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .tal-bar input { width: 220px; font-family: ui-monospace, monospace; }
   .doll .weap { display: flex; justify-content: center; gap: 10px; margin-top: 10px; }
   .ds { position: relative; width: 48px; height: 48px; padding: 0; border-radius: 7px; border: 2px solid #555;
         background: #0c0d10 center/cover no-repeat; box-shadow: inset 0 0 6px #000; }
@@ -1559,6 +1573,7 @@ const EVAL = [
   {id: "weapons", label: "Weapons"},
   {id: "bis", label: "BiS list"},
   {id: "enchants", label: "Enchants"},
+  {id: "talents", label: "Talents"},
   {id: "setup", label: "Sim settings"},
 ];
 function evalPane(el) {
@@ -1569,7 +1584,7 @@ function evalPane(el) {
     <div id="evBody"></div>`;
   el.querySelectorAll("[data-ev]").forEach((b) => b.onclick = () => { state.evalTab = b.dataset.ev; save(); renderPane(); });
   ({sim: simTab, weapons: weaponsTab, bis: () => loadBis(false), enchants: () => loadEnchants(false),
-    setup: () => loadSetup(false)})[cur]();
+    talents: () => loadTalents(false), setup: () => loadSetup(false)})[cur]();
 }
 
 function noSimHere() {
@@ -1802,6 +1817,144 @@ function enchTab() {
 
 // -- sim settings: the WoWSims rotation and fight, viewable and editable ---------------
 let setup = null, setupFor = null;
+
+// -- talents: try builds, sim them, use one for every sim ---------------------------------
+let tal = null, talFor = "", talEdit = "", talSims = [];
+const talKey = () => `${state.slug}|${state.role || ""}`;
+async function loadTalents(force) {
+  const el = $("evBody");
+  if (!force && tal && talFor === talKey()) { talentsTab(); return; }
+  el.innerHTML = `<div class="card muted">Loading talent trees ...</div>`;
+  try {
+    tal = await api(`/api/talents?slug=${encodeURIComponent(state.slug)}&role=${encodeURIComponent(state.role || "")}`);
+    if (talFor !== talKey()) { talSims = []; talEdit = tal.saved || tal.for_spec || tal.active || tal.preset || ""; }
+    talFor = talKey(); talentsTab();
+  } catch (e) { el.innerHTML = ""; showError(e.message); }
+}
+// ranks per tree from a talents string, and back
+const talRanks = (text) => { const parts = (text || "").split("-");
+  return tal.trees.map((t, i) => t.talents.map((_, j) => +((parts[i] || "")[j] || 0))); };
+const talText = (ranks) => ranks.map((r) => r.join("").replace(/0+$/, "")).join("-").replace(/-+$/, "");
+// what's wrong with a build (same rules as the server), or ""
+function talProblem(ranks) {
+  let total = 0;
+  for (const [i, tree] of tal.trees.entries()) {
+    const ts = tree.talents, r = ranks[i];
+    for (const [j, t] of ts.entries()) {
+      if (r[j] > t.max) return `${t.name} has only ${t.max} rank${t.max === 1 ? "" : "s"}.`;
+      if (!r[j]) continue;
+      const above = ts.reduce((a, t2, k) => a + (t2.row < t.row ? r[k] : 0), 0);
+      if (above < 5 * t.row) return `${t.name} needs ${5 * t.row} points in ${tree.name} above it.`;
+      if (t.pre) { const k = ts.findIndex((p) => p.row === t.pre[0] && p.col === t.pre[1]);
+        if (k >= 0 && r[k] < ts[k].max) return `${t.name} needs all of ${ts[k].name} first.`; }
+    }
+    total += r.reduce((a, b) => a + b, 0);
+  }
+  return total > tal.points ? `That's ${total} points; you have ${tal.points}.` : "";
+}
+function talClick(i, j, step) {
+  const r = talRanks(talEdit);
+  r[i][j] = Math.max(0, r[i][j] + step);
+  if (talProblem(r)) return;              // not allowed: leave it as it was
+  talEdit = talText(r); talentsTab();
+}
+function talentsTab(msg) {
+  const el = $("evBody");
+  if (!el || state.evalTab !== "talents" || !tal) return;
+  const ranks = talRanks(talEdit), used = ranks.flat().reduce((a, b) => a + b, 0);
+  const problem = talProblem(ranks);
+  const label = (t) => t === "" ? "(none)" : t;
+  const same = (a) => a != null && talText(talRanks(a)) === talText(ranks);
+  const inUse = tal.saved || tal.for_spec || tal.preset;
+  const tree = (tr, i) => {
+    const rows = Math.max(...tr.talents.map((t) => t.row)) + 1, n = ranks[i].reduce((a, b) => a + b, 0);
+    const cells = [];
+    for (let row = 0; row < rows; row++) for (let col = 0; col < 4; col++) {
+      const j = tr.talents.findIndex((t) => t.row === row && t.col === col);
+      if (j < 0) { cells.push(`<div class="tal blank"></div>`); continue; }
+      const t = tr.talents[j], rk = ranks[i][j];
+      const up = talRanks(talEdit); up[i][j]++;
+      const cls = rk >= t.max ? "full" : rk ? "some" : !talProblem(up) ? "open" : "";
+      cells.push(`<button class="tal ${cls}" data-t="${i}:${j}" title="${esc(t.name)} (${rk}/${t.max}). Click: +1 · right-click: −1">
+        ${esc(t.name)}<span class="rk">${rk}/${t.max}</span></button>`);
+    }
+    return `<div class="tal-tree" ${tr.bg ? `style="background-image:linear-gradient(#101216e6,#101216e6),url('${esc(tr.bg)}')"` : ""}>
+      <h4><span>${esc(tr.name)}</span><span class="muted">${n}</span></h4><div class="tal-grid">${cells.join("")}</div></div>`;
+  };
+  const lab = metricShort((talSims[0] || {}).metric || (data.sim_info || {}).metric || "dps");
+  el.innerHTML = `<div class="card">
+    <p class="muted small" style="margin-top:0">${esc(tal.class)} talents for <b>${esc(tal.spec_label || tal.role_label)}</b>.
+      Click a talent to add a point, right-click to take one off. Sims on this site use
+      <b>${tal.saved ? "your saved build" : tal.for_spec ? "the talents you play" : "WoWSims' preset"}</b> (${esc(label(inUse || ""))}).</p>
+    ${msg ? `<p class="gain small">${esc(msg)}</p>` : ""}
+    <div class="tal-bar">
+      <b>${used} / ${tal.points} points</b>
+      <input id="talText" value="${esc(talEdit)}" aria-label="Talents (WoWSims form)" spellcheck="false">
+      ${tal.for_spec != null || tal.active != null ? `<button class="small" id="talMine">My talents</button>` : ""}
+      ${tal.preset ? `<button class="small" id="talPreset">WoWSims preset</button>` : ""}
+      ${tal.saved ? `<button class="small" id="talSaved">Saved build</button>` : ""}
+      <button class="small" id="talClear">Clear</button>
+    </div>
+    ${problem ? `<p class="sim-down small">${esc(problem)}</p>` : ""}
+    <div class="tal-trees">${tal.trees.map(tree).join("")}</div>
+    <div class="tal-bar" style="margin-top:12px">
+      ${tal.can_sim ? `<button class="primary" id="talSim" ${problem ? "disabled" : ""}>Sim these talents</button>` : `<span class="muted small">${esc(tal.reason || "WoWSims can't sim this spec.")}</span>`}
+      ${tal.spec ? (same(tal.saved) ? `<span class="small gain">This is the build every sim uses.</span>`
+        : `<button id="talUse" ${problem ? "disabled" : ""}>Use for all sims</button>`) : ""}
+      ${tal.saved ? `<button class="link small" id="talForget">Go back to the talents I play</button>` : ""}
+    </div>
+    ${talSims.length ? `<h3 style="margin-top:14px">Simmed on what you wear</h3>
+      <table><thead><tr><th>Talents</th><th class="num">${esc(lab)}</th><th class="num">vs yours</th><th></th></tr></thead><tbody>
+      <tr><td><code>${esc(label(talSims[0].played.talents))}</code> <span class="muted small">what you play</span></td>
+        <td class="num">${talSims[0].played.value.toFixed(1)}</td><td class="num muted">–</td><td></td></tr>
+      ${talSims.flatMap((r) => r.builds.map((b) => `<tr><td><code>${esc(label(b.talents))}</code></td>
+        <td class="num">${b.value.toFixed(1)} <span class="muted small">±${b.se.toFixed(1)}</span></td>
+        <td class="num ${Math.abs(b.delta) < 0.05 ? "muted" : b.delta > 0 ? "sim-up" : "sim-down"}">${b.delta > 0 ? "+" : ""}${b.delta.toFixed(1)}${b.delta_pct != null ? ` (${b.delta_pct > 0 ? "+" : ""}${b.delta_pct}%)` : ""}</td>
+        <td><button class="link small" data-load="${esc(b.talents)}">edit</button></td></tr>`)).join("")}</tbody></table>
+      <p class="muted small">${esc(talSims[0].spec_label)}, ${talSims[0].iterations} runs each, WoWSims ${esc(talSims[0].version)}. Same gear, same fight; only the talents differ.</p>` : ""}
+  </div>`;
+  el.querySelectorAll(".tal[data-t]").forEach((b) => {
+    const [i, j] = b.dataset.t.split(":").map(Number);
+    b.onclick = (e) => talClick(i, j, e.shiftKey ? -1 : 1);
+    b.oncontextmenu = (e) => { e.preventDefault(); talClick(i, j, -1); };
+  });
+  const set = (t) => () => { talEdit = t || ""; talentsTab(); };
+  if ($("talMine")) $("talMine").onclick = set(tal.for_spec ?? tal.active);
+  if ($("talPreset")) $("talPreset").onclick = set(tal.preset);
+  if ($("talSaved")) $("talSaved").onclick = set(tal.saved);
+  $("talClear").onclick = set("");
+  $("talText").onchange = (e) => { talEdit = e.target.value.trim(); talentsTab(); };
+  el.querySelectorAll("[data-load]").forEach((b) => b.onclick = set(b.dataset.load));
+  if ($("talSim")) $("talSim").onclick = simTalents;
+  if ($("talUse")) $("talUse").onclick = () => saveTalents(talEdit);
+  if ($("talForget")) $("talForget").onclick = () => saveTalents("");
+}
+async function simTalents() {
+  showError("");
+  setLoading(true, "Simming talents in WoWSims ...");
+  try {
+    const r = await api("/api/sim_talents", POST({slug: state.slug, role: state.role || "", metric: state.metric || "",
+      builds: [talEdit], settings: filterSettings()}));
+    talSims = [r, ...talSims.filter((x) => x.builds[0].talents !== r.builds[0].talents)].slice(0, 10);
+    // the newest result first, every row against the same "what you play"
+    talentsTab();
+  } catch (e) { showError(e.message); }
+  finally { setLoading(false); }
+}
+async function saveTalents(text) {
+  showError("");
+  setLoading(true, "Saving talents ...");
+  try {
+    tal = await api("/api/talents", POST({slug: state.slug, role: state.role || "", talents: text}));
+    talFor = talKey();
+  } catch (e) { showError(e.message); setLoading(false); return; }
+  setLoading(false);
+  // points, sims and stat weights all follow the talents: find upgrades again
+  const msg = text ? "Saved. Every sim now uses this build." : "Back to the talents you play.";
+  sheetSims = {};
+  await run(false);
+  talentsTab(msg);
+}
 
 async function loadSetup(force) {
   const info = data.sim_info || {};

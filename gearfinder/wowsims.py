@@ -21,6 +21,7 @@ import gzip
 import hashlib
 import io
 import json
+import threading
 import re
 import math
 import platform
@@ -232,14 +233,16 @@ def update(folder: str | Path, log=print, tag: str | None = None) -> dict:
         write_enchants(tmp, db)
 
         log("Downloading talent trees and spec setups ...")
-        trees = {}
+        trees, full = {}, {}
         for cls in CLASSES:
             try:
-                trees[cls] = [[t.get("definitionId") for t in tree["talents"]]
-                              for tree in json.loads(_get(raw + f"ui/sim/talents/trees/{cls}.json"))]
+                got = json.loads(_get(raw + f"ui/sim/talents/trees/{cls}.json"))
             except Exception:  # noqa: BLE001 - a class the sim doesn't have yet
-                pass
+                continue
+            trees[cls] = [[t.get("definitionId") for t in tree["talents"]] for tree in got]
+            full[cls] = slim_trees(got)
         (tmp / "talents.json").write_text(json.dumps(trees))
+        (tmp / TREES_FILE).write_text(json.dumps(full))
 
         # A spec's defaults.siml can `use` gear sets, rotations and builds from its
         # class folder, so mirror every .siml there, then let wowsimcli resolve them.
@@ -590,6 +593,90 @@ def _main_tree(grp: dict) -> str | None:
     return max(pts, key=pts.get) if pts else None
 
 
+# -- talent trees (for the talents page) -----------------------------------------------
+TREES_FILE = "talent_trees.json"
+_trees_lock = threading.Lock()
+
+
+def slim_trees(trees: list[dict]) -> list[dict]:
+    """A class's trees from WoWSims' ui/sim/talents/trees/<class>.json, in the order
+    its talents string lists them: name, row, column, ranks and prerequisite."""
+    out = []
+    for tree in trees:
+        ts = []
+        for t in tree.get("talents") or []:
+            loc, pre = t.get("location") or {}, t.get("prereqLocation")
+            ts.append({"id": t.get("definitionId"), "name": t.get("fancyName") or t.get("fieldName"),
+                       "row": loc.get("rowIdx", 0), "col": loc.get("colIdx", 0),
+                       "max": t.get("maxPoints", 1), "spell": t.get("spellId"),
+                       "pre": [pre.get("rowIdx", 0), pre.get("colIdx", 0)] if pre else None})
+        out.append({"name": tree.get("name", ""), "bg": tree.get("backgroundUrl"), "talents": ts})
+    return out
+
+
+def talent_trees(sd: "SimData", cls: str) -> list[dict]:
+    """The class's talent trees. WoWSims downloads from before the talents page don't
+    have them: those fetch them once, for the same WoWSims version."""
+    cls = cls.lower()
+    path = sd.folder / TREES_FILE
+    with _trees_lock:
+        try:
+            have = json.loads(path.read_text())
+        except (OSError, ValueError):
+            have = {}
+        if cls not in have:
+            if cls not in sd.talents:
+                raise ValueError(f"WoWSims has no talent trees for {cls}s.")
+            raw = f"https://raw.githubusercontent.com/{REPO}/{sd.version}/"
+            try:
+                have[cls] = slim_trees(json.loads(_get(raw + f"ui/sim/talents/trees/{cls}.json")))
+            except Exception as e:  # noqa: BLE001
+                raise ValueError(f"Couldn't download the {cls} talent trees from WoWSims ({e}).") from None
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(have))
+            tmp.replace(path)
+        return have[cls]
+
+
+def check_talents(trees: list[dict], text: str, points: int) -> str:
+    """A talents string ("05032-5-…", WoWSims' form), checked against the trees
+    (ranks, 5 points per row, prerequisites, points to spend) and tidied. Raises
+    ValueError saying what's wrong."""
+    text = (text or "").strip()
+    if not re.fullmatch(r"[0-9]*(-[0-9]*){0,%d}" % (len(trees) - 1), text):
+        raise ValueError("Talents look like 05032-5-0302 (a digit per talent, a dash between trees).")
+    parts = text.split("-") + [""] * (len(trees) - len(text.split("-")))
+    total, out = 0, []
+    for tree, part in zip(trees, parts):
+        ts = tree["talents"]
+        if len(part) > len(ts):
+            raise ValueError(f"{tree['name']} has only {len(ts)} talents.")
+        ranks = [int(c) for c in part] + [0] * (len(ts) - len(part))
+        at = {(t["row"], t["col"]): (t, r) for t, r in zip(ts, ranks)}
+        for t, r in zip(ts, ranks):
+            if r > t["max"]:
+                raise ValueError(f"{t['name']} has only {t['max']} rank{'s' if t['max'] != 1 else ''}.")
+            if not r:
+                continue
+            below = sum(r2 for t2, r2 in zip(ts, ranks) if t2["row"] < t["row"])
+            if below < 5 * t["row"]:
+                raise ValueError(f"{t['name']} needs {5 * t['row']} points in {tree['name']} "
+                                 f"above it (there are {below}).")
+            if t["pre"]:
+                p, pr = at.get(tuple(t["pre"]), (None, 0))
+                if p is not None and pr < p["max"]:
+                    raise ValueError(f"{t['name']} needs all of {p['name']} first.")
+        total += sum(ranks)
+        out.append("".join(map(str, ranks)).rstrip("0"))
+    if total > points:
+        raise ValueError(f"That's {total} points; the character has {points}.")
+    return "-".join(out).rstrip("-")
+
+
+def preset_talents(sd: "SimData", spec: str) -> str | None:
+    return (sd.spec_settings(spec, custom=False).get("player") or {}).get("talentsString")
+
+
 def talents_string(raw: dict, trees: list[list[int]], spec: str | None = None) -> str | None:
     """Your talents as WoWSims writes them (Blizzard's talent ids are WoWSims'
     definitionIds, so ranks map exactly): the active group's, or the other
@@ -645,7 +732,8 @@ def character_settings(sd: SimData, spec: str, raw: dict, items: dict | None = N
     if race != "Race":
         p["race"] = race
     cls = ((prof.get("character_class") or {}).get("name") or "").lower()
-    ts = talents_string(raw, sd.talents.get(cls, []), spec)
+    # a build you saved on the talents page beats the one you play
+    ts = (raw.get("_talents") or {}).get(spec) or talents_string(raw, sd.talents.get(cls, []), spec)
     if ts:
         p["talentsString"] = ts
     else:
