@@ -389,3 +389,47 @@ class HostedUsersTest(unittest.TestCase):
         finally:
             web._ctx.user = None
         self.assertEqual(app.hidden_items(), {})      # the local app's own list
+
+    def test_admin_panel(self):
+        from gearfinder import web
+        app = web.App(C.Config(data_dir=self.tmp.name, profiteer=False))
+        app.users = self.users
+        boss = self.users.check(self.users.add("Boss", admin=True))
+        pat = self.users.check(self.users.add("Pat"))
+        call = lambda path, body=None, who=boss: self._as(web, who, lambda: web.route(
+            app, "POST" if body is not None else "GET", path, body))
+        code, info = call("/api/admin")
+        self.assertEqual(code, 200)
+        self.assertEqual([u["name"] for u in info["users"]], ["Boss", "Pat"])
+        self.assertIsNotNone(next(u for u in info["users"] if u["name"] == "Boss")["last_seen"])
+        self.assertEqual(call("/api/admin", who=pat)[0], 400)            # friends can't
+        self.assertEqual(call("/api/admin/invite", {"name": "Sam"}, who=pat)[0], 400)
+        code, r = call("/api/admin/invite", {"name": "Sam"})
+        sam = self.users.check(r["link"].rsplit("/", 1)[1])
+        self.assertEqual(sam["name"], "Sam")
+        self.assertFalse(sam["admin"])
+        code, r = call("/api/admin/renew", {"id": sam["id"]})            # new link, old one dies
+        self.assertIsNotNone(self.users.check(r["link"].rsplit("/", 1)[1]))
+        self.assertEqual(call("/api/admin/admin", {"id": pat["id"], "admin": True})[0], 200)
+        self.assertTrue(self.users.check(self.users.renew(pat["id"]))["admin"])
+        self.assertEqual(call("/api/admin/remove", {"id": boss["id"]})[0], 400)   # not yourself
+        own = Path(self.tmp.name) / "users" / pat["id"]
+        own.mkdir(parents=True)
+        (own / "hidden_items.json").write_text("{}")
+        self.assertEqual(call("/api/admin/remove", {"id": pat["id"]})[0], 200)
+        self.assertFalse(own.exists())
+        self.assertEqual([u["name"] for u in self.users.all()], ["Boss", "Sam"])
+        chars = Path(self.tmp.name) / "characters"
+        chars.mkdir()
+        (chars / "fuzz-dio.json").write_text("{}")
+        self.assertEqual(call("/api/admin/character", {"slug": "../users"})[0], 400)
+        self.assertEqual(call("/api/admin/character", {"slug": "Fuzz Dio"})[0], 200)
+        self.assertFalse((chars / "fuzz-dio.json").exists())
+
+    @staticmethod
+    def _as(web, who, fn):
+        web._ctx.user = who
+        try:
+            return fn()
+        finally:
+            web._ctx.user = None

@@ -42,6 +42,7 @@ class Users:
     def __init__(self, data_dir: str | Path):
         self.path = Path(data_dir) / "users.json"
         self._lock = threading.Lock()
+        self._seen: dict[str, int] = {}     # last request per friend, since this start
 
     def _read(self) -> dict:
         try:
@@ -73,6 +74,34 @@ class Users:
             self._write(users)
         return token
 
+    def renew(self, uid: str) -> str:
+        """A new invite link for this friend; the old one stops working."""
+        token = secrets.token_urlsafe(24)
+        with self._lock:
+            users = self._read()
+            if uid not in users:
+                raise ValueError("No such friend.")
+            users[uid]["sha"] = _sha(token)
+            self._write(users)
+        return token
+
+    def set_admin(self, uid: str, admin: bool) -> None:
+        with self._lock:
+            users = self._read()
+            if uid not in users:
+                raise ValueError("No such friend.")
+            users[uid]["admin"] = bool(admin)
+            self._write(users)
+
+    def remove_id(self, uid: str) -> bool:
+        with self._lock:
+            users = self._read()
+            if users.pop(uid, None) is None:
+                return False
+            self._write(users)
+        self._seen.pop(uid, None)
+        return True
+
     def remove(self, name: str) -> bool:
         with self._lock:
             users = self._read()
@@ -84,8 +113,22 @@ class Users:
         return bool(gone)
 
     def all(self) -> list[dict]:
-        return [{"id": k, **{x: u[x] for x in ("name", "admin", "created")}}
+        return [{"id": k, **{x: u[x] for x in ("name", "admin", "created")},
+                 "last_seen": max(self._seen.get(k, 0), u.get("last_seen", 0)) or None}
                 for k, u in sorted(self._read().items(), key=lambda kv: kv[1]["name"].lower())]
+
+    def _touch(self, uid: str, stored: int) -> None:
+        """Remember when a friend was last here: in memory every time, in the file at
+        most every 10 minutes (so a busy page isn't a write per request)."""
+        now = int(time.time())
+        self._seen[uid] = now
+        if now - stored < 600:
+            return
+        with self._lock:
+            users = self._read()
+            if uid in users:
+                users[uid]["last_seen"] = now
+                self._write(users)
 
     def check(self, token: str | None) -> dict | None:
         """The friend this cookie or invite belongs to: {"id", "name", "admin"}."""
@@ -94,6 +137,7 @@ class Users:
         want = _sha(token)
         for k, u in self._read().items():
             if secrets.compare_digest(u.get("sha", ""), want):
+                self._touch(k, u.get("last_seen", 0))
                 return {"id": k, "name": u["name"], "admin": bool(u.get("admin"))}
         return None
 

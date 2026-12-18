@@ -7,6 +7,7 @@ unless you pass --host.
 from __future__ import annotations
 
 import json
+import shutil
 import re
 import math
 from dataclasses import replace
@@ -143,6 +144,58 @@ class App:
             # where things live on the server is the admin's business
             out.update(config_path=None, data_dir=None, addon_files=[], keys_from=None)
         return out
+
+    # -- hosted mode: the admin panel ------------------------------------------------
+    def _admin_me(self) -> dict:
+        u = current_user()
+        if self.users is None or not (u and u["admin"]):
+            raise ValueError("Only the site's admin can do that.")
+        return u
+
+    def admin_info(self) -> dict:
+        me = self._admin_me()
+        st = self.status()
+        return {"me": me["id"], "users": self.users.all(), "public_url": H.public_url() or None,
+                "characters": st["characters"], "foreverdb": st["foreverdb"],
+                "wowsims": st["wowsims"], "keys": st["keys"], "prices": st["prices"]}
+
+    def admin_invite(self, name: str, admin: bool) -> dict:
+        self._admin_me()
+        token = self.users.add(name, admin=admin)
+        return {"link": H.link(token), "users": self.users.all()}
+
+    def _other(self, uid: str) -> str:
+        me = self._admin_me()
+        if uid == me["id"]:
+            raise ValueError("That's you: ask another admin, or use the command line.")
+        return uid
+
+    def admin_renew(self, uid: str) -> dict:
+        self._admin_me()
+        token = self.users.renew(uid)
+        return {"link": H.link(token), "users": self.users.all()}
+
+    def admin_set_admin(self, uid: str, admin: bool) -> dict:
+        self.users.set_admin(self._other(uid), admin)
+        return {"users": self.users.all()}
+
+    def admin_remove(self, uid: str) -> dict:
+        uid = self._other(uid)
+        if not self.users.remove_id(uid):
+            raise ValueError("No such friend.")
+        own = self.data / "users" / uid
+        if re.fullmatch(r"[0-9a-f]{1,32}", uid) and own.is_dir():
+            shutil.rmtree(own, ignore_errors=True)     # their hidden items and picks
+        return {"users": self.users.all()}
+
+    def admin_forget_character(self, slug: str) -> dict:
+        self._admin_me()
+        slug = U.slugify(slug)
+        f = self.chars / f"{slug}.json"
+        if not slug or f.parent != self.chars or not f.exists():
+            raise ValueError("No such character.")
+        f.unlink()
+        return {"characters": self.status()["characters"]}
 
     def import_character(self, name: str) -> dict:
         slug = U.slugify(name)
@@ -1272,6 +1325,8 @@ def route(app: App, method: str, url: str, body: dict | None = None) -> tuple[in
             return _call(lambda: app.sim_setup(q.get("spec", "")))
         if path == "/api/items":
             return _call(lambda: app.search_items(q.get("slug", ""), q.get("q", "")))
+        if path == "/api/admin":
+            return _call(app.admin_info)
         if path == "/api/bis":
             slug, role = q.pop("slug", ""), q.pop("role", "")
             refresh = q.pop("refresh", "") == "1"
@@ -1326,6 +1381,17 @@ def route(app: App, method: str, url: str, body: dict | None = None) -> tuple[in
         return _call(lambda: app.save_inventory(body.get("slug", ""), body.get("text", "")))
     if path == "/api/addon":
         return _call(lambda: app.run(app.install_addon))
+    uid = str(body.get("id") or "")
+    if path == "/api/admin/invite":
+        return _call(lambda: app.admin_invite(str(body.get("name") or ""), body.get("admin") is True))
+    if path == "/api/admin/renew":
+        return _call(lambda: app.admin_renew(uid))
+    if path == "/api/admin/admin":
+        return _call(lambda: app.admin_set_admin(uid, body.get("admin") is True))
+    if path == "/api/admin/remove":
+        return _call(lambda: app.admin_remove(uid))
+    if path == "/api/admin/character":
+        return _call(lambda: app.admin_forget_character(str(body.get("slug") or "")))
     return 404, {"error": "not found"}
 
 
@@ -1336,6 +1402,10 @@ def page_html() -> str:
 # hosted mode: requests no friend may make, and ones only the admin may
 HOSTED_BLOCKED = {"/api/keys", "/api/quit", "/api/addon"}
 HOSTED_ADMIN = {"/api/data", "/api/sim_setup"}
+
+
+def _admin_only(path: str) -> bool:
+    return path in HOSTED_ADMIN or path == "/api/admin" or path.startswith("/api/admin/")
 MAX_BODY = 4 * 1024 * 1024
 
 
@@ -1422,11 +1492,14 @@ def make_handler(app: App):
                 if path == "/signout":
                     return self._send(303, b"", "text/plain",
                                       {"Location": "/", **self._session("", 0)})
-                if self._signed_in() is None:
+                user = self._signed_in()
+                if user is None:
                     if path.startswith("/api/"):
                         return self._send(401, {"error": "Sign in with your invite link."})
                     return self._page(401, "This Gear Finder is private. Open the invite "
                                            "link you were sent to sign in.")
+                if path.startswith("/api/admin") and not user["admin"]:
+                    return self._send(403, {"error": "Only the site's admin can do that."})
             if path in ("/", "/index.html"):
                 return self._send(200, page_html().encode(), "text/html; charset=utf-8")
             if path == "/addon.zip":
@@ -1451,7 +1524,7 @@ def make_handler(app: App):
                     return self._send(401, {"error": "Sign in with your invite link."})
                 if path in HOSTED_BLOCKED:
                     return self._send(403, {"error": "That isn't available on the shared site."})
-                if path in HOSTED_ADMIN and not user["admin"]:
+                if _admin_only(path) and not user["admin"]:
                     return self._send(403, {"error": "Only the site's admin can do that."})
             try:
                 n = int(self.headers.get("Content-Length") or 0)

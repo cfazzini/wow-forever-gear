@@ -93,6 +93,11 @@ are turned off on the shared site; friends get the addon as a download instead.
 
    A new invite for the same name replaces that person's old link.
 
+   After that you don't need the command line for invites: signed in with your admin link,
+   the **Admin** button at the top opens a panel to make, renew and revoke invite links,
+   make someone an admin, see when people were last on, update the item data and WoWSims,
+   and remove shared characters.
+
 **With Dockge (no building on the server).** Put this project in a GitHub repository.
 `.github/workflows/docker-image.yml` then builds the image on every push to `main` and
 publishes it as `ghcr.io/cfazzini/wow-forever-gear:latest` (amd64 and arm64). In Dockge,

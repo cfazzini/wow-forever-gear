@@ -263,6 +263,26 @@
   .hiderow { margin-top: 8px; }
   #hiddenList { max-height: 220px; overflow: auto; margin: 4px 0 0; padding: 0; list-style: none; }
   #hiddenList li { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; padding: 2px 0; }
+  /* admin panel (hosted mode) */
+  dialog#adminDlg { width: min(760px, 94vw); max-height: 88vh; background: var(--panel); color: var(--text);
+         border: 1px solid var(--line); border-radius: 12px; padding: 0; box-shadow: 0 20px 60px #000c; }
+  dialog#adminDlg::backdrop { background: #000a; }
+  .adm-head { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--line);
+         position: sticky; top: 0; background: var(--panel); }
+  .adm-head h2 { margin: 0; font-size: 17px; flex: 1; }
+  .adm-body { padding: 4px 18px 18px; overflow: auto; }
+  .adm-body h3 { font-size: 14px; margin: 18px 0 8px; color: var(--accent); }
+  .adm-table { width: 100%; border-collapse: collapse; }
+  .adm-table td, .adm-table th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  .adm-table th { color: var(--muted); font-weight: 500; font-size: 12px; }
+  .adm-table td.act { text-align: right; white-space: nowrap; }
+  .adm-table td.act button { padding: 3px 8px; font-size: 12px; margin-left: 4px; }
+  button.danger { border-color: #6b3029; color: var(--bad); }
+  .adm-link { display: flex; gap: 8px; margin-top: 10px; padding: 10px; border: 1px solid var(--accent);
+         border-radius: 8px; background: #2a2416; align-items: center; flex-wrap: wrap; }
+  .adm-link input { flex: 1; min-width: 260px; font-family: ui-monospace, monospace; font-size: 12px; }
+  .tag { font-size: 11px; padding: 1px 6px; border-radius: 9px; border: 1px solid var(--line); color: var(--muted); }
+  .tag.gold { color: var(--accent); border-color: #6b5626; }
   a.wh { color: var(--muted); text-decoration: none; font-size: 12px; margin-left: 4px; }
   a.wh:hover { color: var(--accent); text-decoration: underline; }
 </style>
@@ -308,9 +328,14 @@
         <button id="refreshBtn" class="hidden">Re-import this character from Blizzard</button>
       </div>
     </details>
+    <button class="small hidden" id="adminBtn" title="Invites, data updates and characters on this site">Admin</button>
     <button class="link small" id="quitBtn" title="Stop the gear finder (closing the tab leaves it running)">Stop</button>
   </div>
 </header>
+<dialog id="adminDlg" aria-labelledby="adminTitle">
+  <div class="adm-head"><h2 id="adminTitle">Admin</h2><button id="adminClose" aria-label="Close">Close</button></div>
+  <div class="adm-body" id="adminBody"></div>
+</dialog>
 
 <main>
   <div id="setupBanner" class="panel banner hidden"></div>
@@ -417,7 +442,7 @@ function hours(h) {
 function ago(ts) {
   if (!ts) return "never";
   const h = Math.max(0, Date.now() / 1000 - ts) / 3600;
-  return h < 1 ? `${Math.round(h * 60)} min ago` : h < 48 ? `${Math.round(h)} h ago` : `${Math.round(h / 24)} days ago`;
+  return h < 1 / 60 ? "just now" : h < 1 ? `${Math.round(h * 60)} min ago` : h < 48 ? `${Math.round(h)} h ago` : `${Math.round(h / 24)} days ago`;
 }
 function gold(c) {
   if (!c) return "-";
@@ -518,6 +543,7 @@ async function loadStatus() {
     $("quitBtn").textContent = `Sign out (${status.hosted.user})`;
     $("quitBtn").title = "Sign out on this browser (your invite link signs you in again)";
   }
+  $("adminBtn").classList.toggle("hidden", !(HOSTED() && status.hosted.admin));
   if (!status.keys && !ADMIN()) setup.push(`<div><b>This site isn't set up yet:</b> it has no Blizzard API keys. Ask whoever runs it.</div>`);
   else if (!status.keys && HOSTED()) setup.push(`<div><b>No Blizzard API keys:</b> set BLIZZARD_CLIENT_ID and BLIZZARD_CLIENT_SECRET
       in the server's .env and restart it.</div>`);
@@ -1891,6 +1917,92 @@ $("quitBtn").onclick = async () => {
   document.body.innerHTML = `<div class="panel" style="max-width:520px;margin:80px auto;text-align:center">
     <h2>Gear finder stopped</h2><p class="muted">You can close this tab.</p></div>`;
 };
+// -- admin panel (hosted mode, admins only) --------------------------------------
+let adminLink = null;     // {name, link}: a new invite, shown until the panel closes
+async function openAdmin() {
+  if (!$("adminDlg").open) { adminLink = null; $("adminDlg").showModal(); }
+  $("adminBody").innerHTML = `<p class="muted">Loading ...</p>`;
+  try { renderAdmin(await api("/api/admin")); }
+  catch (e) { $("adminBody").innerHTML = `<p class="panel error">${esc(e.message)}</p>`; }
+}
+function renderAdmin(a) {
+  const when = (t) => t ? ago(t) : "never";
+  const users = a.users.map((u) => `<tr>
+      <td><b>${esc(u.name)}</b>${u.id === a.me ? ' <span class="tag">you</span>' : ""}</td>
+      <td>${u.admin ? '<span class="tag gold">admin</span>' : '<span class="tag">friend</span>'}</td>
+      <td class="muted small">${when(u.last_seen)}</td>
+      <td class="muted small">${ago(u.created)}</td>
+      <td class="act">
+        <button data-act="renew" data-id="${esc(u.id)}" data-name="${esc(u.name)}" title="Make a new link; the old one stops working">New link</button>
+        ${u.id === a.me ? "" : `<button data-act="admin" data-id="${esc(u.id)}" data-on="${u.admin ? "" : "1"}">${u.admin ? "Remove admin" : "Make admin"}</button>
+        <button class="danger" data-act="remove" data-id="${esc(u.id)}" data-name="${esc(u.name)}" title="Their link stops working and their hidden items and picks are deleted">Revoke</button>`}
+      </td></tr>`).join("");
+  const link = adminLink ? `<div class="adm-link"><span>Invite link for <b>${esc(adminLink.name)}</b>:</span>
+      <input id="admLinkText" readonly value="${esc(adminLink.link)}"><button class="primary" id="admCopy">Copy</button>
+      <div class="small muted" style="flex-basis:100%">Send it to them privately. It's only shown now: if it's lost, make a new link.
+      ${a.public_url ? "" : " GEARFINDER_PUBLIC_URL isn't set on the server, so this link points at localhost."}</div></div>` : "";
+  const fdb = a.foreverdb ? `ForeverDB ${esc(a.foreverdb.build)} <span class="muted">· ${Math.round(a.foreverdb.age_days)} days old</span>` : `<span class="muted">not downloaded</span>`;
+  const sims = a.wowsims ? `WoWSims ${esc(a.wowsims.version)} <span class="muted">· ${a.wowsims.specs.length} specs</span>` : `<span class="muted">not installed</span>`;
+  const chars = a.characters.length ? a.characters.map((c) => `<tr><td><b>${esc(c.name)}</b></td>
+      <td class="muted small">${c.level} ${esc(c.class)}</td><td class="muted small">imported ${ago(c.fetched)}</td>
+      <td class="act"><button class="danger" data-act="char" data-slug="${esc(c.slug)}" data-name="${esc(c.name)}">Remove</button></td></tr>`).join("")
+    : `<tr><td class="muted">No one has imported a character yet.</td></tr>`;
+  $("adminBody").innerHTML = `
+    <h3>Invites</h3>
+    <table class="adm-table"><tr><th>Name</th><th></th><th>Last seen</th><th>Added</th><th></th></tr>${users}</table>
+    <form id="admInvite" class="row" style="margin-top:10px" autocomplete="off">
+      <input id="admName" placeholder="Friend's name" maxlength="40" required style="flex:1;min-width:180px">
+      <label class="row small" style="gap:6px"><input type="checkbox" id="admAdmin"> admin</label>
+      <button class="primary">Make invite link</button></form>
+    ${link}
+    <h3>Data</h3>
+    <table class="adm-table">
+      <tr><td>Item sources</td><td>${fdb}</td><td class="act"><button data-act="data" data-what="items">Update</button></td></tr>
+      <tr><td>Simulator</td><td>${sims}</td><td class="act"><button data-act="data" data-what="sim">Update</button></td></tr>
+      <tr><td>Blizzard API</td><td>${a.keys ? "keys set" : '<span style="color:var(--bad)">no keys: set them in the server\'s .env</span>'}</td><td></td></tr>
+      <tr><td>AH prices</td><td>${a.prices ? esc(a.prices.source) : '<span class="muted">off</span>'}</td><td></td></tr>
+    </table>
+    <h3>Characters <span class="muted small">(shared by everyone on the site)</span></h3>
+    <table class="adm-table">${chars}</table>`;
+  $("admInvite").onsubmit = (e) => {
+    e.preventDefault();
+    adminDo("/api/admin/invite", {name: $("admName").value, admin: $("admAdmin").checked}, $("admName").value.trim());
+  };
+  if ($("admCopy")) $("admCopy").onclick = async () => {
+    const t = $("admLinkText");
+    try { await navigator.clipboard.writeText(t.value); } catch (e) { t.select(); document.execCommand("copy"); }
+    $("admCopy").textContent = "Copied";
+  };
+  $("adminBody").querySelectorAll("button[data-act]").forEach((b) => b.onclick = async () => {
+    const d = b.dataset;
+    if (d.act === "renew") {
+      if (confirm(`Make a new invite link for ${d.name}? Their current link stops working.`)) adminDo("/api/admin/renew", {id: d.id}, d.name);
+    } else if (d.act === "admin") adminDo("/api/admin/admin", {id: d.id, admin: !!d.on});
+    else if (d.act === "remove") {
+      if (confirm(`Revoke ${d.name}'s invite? Their link stops working and their hidden items and picks are deleted.`)) adminDo("/api/admin/remove", {id: d.id});
+    } else if (d.act === "char") {
+      if (confirm(`Remove ${d.name} from the site? Anyone can import them again.`)) adminDo("/api/admin/character", {slug: d.slug});
+    } else if (d.act === "data") {
+      b.disabled = true; b.textContent = "Updating ...";
+      try { await api("/api/data", POST({what: d.what})); await loadStatus(); }
+      catch (e) { alert(e.message); }
+      openAdmin();
+    }
+  });
+}
+async function adminDo(url, body, linkFor) {
+  try {
+    const r = await api(url, POST(body));
+    if (r.link) adminLink = {name: linkFor, link: r.link};
+    else if (url === "/api/admin/remove") adminLink = null;     // it may be the link just revoked
+    if (url === "/api/admin/character") await loadStatus();
+    openAdmin();
+  } catch (e) { alert(e.message); }
+}
+$("adminBtn").onclick = openAdmin;
+$("adminClose").onclick = () => $("adminDlg").close();
+$("adminDlg").addEventListener("close", () => { adminLink = null; $("adminBody").innerHTML = ""; });
+
 $("applyBtn").onclick = () => { readControls(); $("filters").open = false; run(false); };
 $("role").onchange = () => { readControls(); run(false); };
 $("metric").onchange = () => { readControls(); if (data && data.sim) runSim(); };
