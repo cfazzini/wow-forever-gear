@@ -444,3 +444,36 @@ class HostedUsersTest(unittest.TestCase):
             return fn()
         finally:
             web._ctx.user = None
+
+
+class SlotSearchTest(unittest.TestCase):
+    """The slot panel's item search only offers gear for that slot."""
+
+    def setUp(self):
+        from unittest import mock
+        from gearfinder import web
+        self.tmp = tempfile.TemporaryDirectory()
+        self.app = web.App(C.Config(data_dir=self.tmp.name, profiteer=False))
+        rows = {"1": ["Moon Ring", 3, 60, 60, 4, 0, 11], "2": ["Moon Hood", 3, 60, 60, 4, 2, 1],
+                "3": ["Moon Charm", 3, 60, 60, 4, 0, 12]}
+        self.app._fdb = SimpleNamespace(t=lambda name: rows, never_implemented=lambda iid: False)
+        druid = SimpleNamespace(cls_id=11)
+        self.patches = [mock.patch.object(web.U, "load_character", lambda slug, d: {"x": 1}),
+                        mock.patch.object(web.U, "parse_character", lambda raw: druid),
+                        mock.patch.object(web.U, "usable", lambda *a, **k: True)]
+        for p in self.patches:
+            p.start()
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+        self.tmp.cleanup()
+
+    def names(self, **kw):
+        return sorted(x["name"] for x in self.app.search_items("fuzz", "moon", **kw)["items"])
+
+    def test_filter(self):
+        self.assertEqual(self.names(), ["Moon Charm", "Moon Hood", "Moon Ring"])
+        self.assertEqual(self.names(slot="HEAD"), ["Moon Hood"])
+        self.assertEqual(self.names(slot="FINGER_2"), ["Moon Ring"])     # either ring slot
+        self.assertEqual(self.names(slot="TRINKET_1"), ["Moon Charm"])

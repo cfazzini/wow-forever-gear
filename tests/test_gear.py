@@ -462,3 +462,12 @@ class ItemWithoutBlizzardTest(unittest.TestCase):
 
     def test_unknown_everywhere(self):
         self.assertIsNone(U.item_from(self.fdb, 1, {"_error": 404}))
+
+    def test_name_from_wowsims(self):
+        old = U.SIM_NAME
+        U.SIM_NAME = lambda iid: "Starsong Circlet"
+        try:
+            fdb = SimpleNamespace(item=lambda iid: [None, None, None, None, 4, 2, 1])
+            self.assertEqual(U.item_from(fdb, 272411, {"_error": 404}).name, "Starsong Circlet")
+        finally:
+            U.SIM_NAME = old

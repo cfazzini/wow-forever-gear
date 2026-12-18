@@ -412,6 +412,7 @@ class ItemCache:
 # healing). WoWSims' item database is built for Forever, so it wins when it has
 # the item. Gear you wear keeps the stats from your character profile.
 SIM_STATS = None
+SIM_NAME = None           # item id -> its name in WoWSims' data, or None. Set by the app.
 
 
 def forever_stats(item: G.Item) -> G.Item:
@@ -432,7 +433,8 @@ def item_from(fdb: "ForeverDB", iid: int, d: dict | None) -> G.Item | None:
     if not st:
         return None
     row = list(fdb.item(iid) or []) + [None] * 7
-    return G.Item(id=iid, name=row[0] or f"Item {iid}", quality=QUALITY.get(row[1], ""),
+    name = row[0] or (SIM_NAME(iid) if SIM_NAME is not None else None) or f"Item {iid}"
+    return G.Item(id=iid, name=name, quality=QUALITY.get(row[1], ""),
                   kind=G.INV.get(row[6], ""), level=row[3] or 0, req_level=row[2] or 0,
                   item_class=row[4] if row[4] is not None else -1,
                   subclass=row[5] if row[5] is not None else -1, stats=dict(st))

@@ -73,6 +73,8 @@ class App:
         self._sim_base: dict[str, dict] = {}       # _key(slug, spec, metric) -> gear the sim chose
         self.wowhead = BIS.Wowhead(data / "bis")
         U.SIM_STATS = lambda iid: (W.base_stats(self.simdata, iid) if self.simdata else None)
+        U.SIM_NAME = lambda iid: ((self.simdata.items.get(str(iid)) or {}).get("n")
+                                  if self.simdata else None)
         self.icon_path = data / "item_icons.json"
         self.verdicts_path = data / "sim_verdicts.json"   # what WoWSims said about each upgrade
         self.weights_path = data / "sim_weights.json"     # stat weights measured in WoWSims
@@ -448,9 +450,11 @@ class App:
             tmp.replace(self.pins_path)
         return {"pinned": ids}
 
-    def search_items(self, slug: str, q: str, limit: int = 25) -> dict:
+    def search_items(self, slug: str, q: str, limit: int = 25, slot: str = "") -> dict:
         """Gear in the item data whose name has `q` in it (or an item id, or a
-        Wowhead link), for picking an item that isn't in the suggestions."""
+        Wowhead link), for picking an item that isn't in the suggestions. With
+        slot, only gear the character could wear there (either ring or trinket
+        slot counts)."""
         q = (q or "").strip()
         raw = U.load_character(slug, self.chars) if slug else None
         char = U.parse_character(raw) if raw else None
@@ -468,11 +472,15 @@ class App:
                         and not _TEST_ITEM.search(name):
                     hits.append(int(k))
         hidden, pinned = self.hidden_items(), set(self.pins(slug)) if slug else set()
+        pair = {"FINGER_1": "FINGER_2", "FINGER_2": "FINGER_1",
+                "TRINKET_1": "TRINKET_2", "TRINKET_2": "TRINKET_1"}
         out = []
         for iid in hits:
             row = items[str(iid)]
             kind = G.INV.get(row[6]) if len(row) > 6 else None
             slots = G.target_slots(kind, char.cls_id) if char and kind else []
+            if slot and char and slot not in slots and pair.get(slot) not in slots:
+                continue
             out.append({
                 "id": iid, "name": row[0] or f"Item {iid}",
                 "quality": U.QUALITY.get(row[1], "") if len(row) > 1 else "",
@@ -482,7 +490,7 @@ class App:
                              (kind or "").replace("_", " ").title(),
                 "usable": bool(char) and U.usable(self.fdb, char, iid, min_quality=0),
                 "never": self.fdb.never_implemented(iid),
-                "hidden": iid in hidden, "pinned": iid in pinned})
+                "hidden": iid in hidden, "pinned": iid in pinned, "slots": slots})
         ql = q.lower()
         out.sort(key=lambda x: (not x["usable"], x["never"], not x["name"].lower().startswith(ql),
                                 -x["ilvl"], x["name"]))
@@ -982,10 +990,13 @@ class App:
         by_id = {}
         for r in rows:
             by_id.setdefault(r["item"]["id"], r)
-        missing = [i for i in item_ids if i not in by_id]
-        if missing:
-            raise ValueError("Some picked items aren't in the upgrade list any more; refresh the page.")
-        picks = [by_id[i] for i in dict.fromkeys(item_ids)]
+        # a pick can leave the list between loading the page and simming (worn now,
+        # hidden, filtered out): sim the rest, and say which were left out
+        missing = [i for i in dict.fromkeys(item_ids) if i not in by_id]
+        picks = [by_id[i] for i in dict.fromkeys(item_ids) if i in by_id]
+        if missing and not picks and not enchants:
+            raise ValueError("The picked items aren't in the upgrade list any more "
+                             "(worn now, hidden or filtered out). Refresh the page.")
         parts = [f"{len(picks)} upgrade{'s' if len(picks) != 1 else ''}"] if picks else []
         if enchants:
             parts.append(f"{len(enchants)} enchant{'s' if len(enchants) != 1 else ''}")
@@ -1007,6 +1018,11 @@ class App:
                              enchants=enchants, enchant_problem=enchant_problem)
         finally:
             simmer.close()
+        for iid in missing:
+            out["steps"].append({"kind": "item", "item_id": iid,
+                                 "name": (self.fdb.item(iid) or [f"Item {iid}"])[0] or f"Item {iid}",
+                                 "status": "skipped",
+                                 "reason": "isn't in the upgrade list any more (worn now, hidden or filtered out)"})
         out["based_on"] = based_on
         return out
 
@@ -1665,7 +1681,8 @@ def route(app: App, method: str, url: str, body: dict | None = None) -> tuple[in
         if path == "/api/sim_setup":
             return _call(lambda: app.sim_setup(q.get("spec", "")))
         if path == "/api/items":
-            return _call(lambda: app.search_items(q.get("slug", ""), q.get("q", "")))
+            return _call(lambda: app.search_items(q.get("slug", ""), q.get("q", ""),
+                                                  slot=q.get("slot", "")))
         if path == "/api/admin":
             return _call(app.admin_info)
         if path == "/api/talents":

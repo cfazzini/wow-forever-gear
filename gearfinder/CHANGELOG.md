@@ -4,6 +4,15 @@ The site shows this list under "What's new". Newest first; each version is
 `## VERSION — DATE`, then one line per change. Lines starting "Admins:" are only shown
 to the site's admins.
 
+## 1.11.0 — 2026-12-18
+- "+ Plan" on Wowhead's BiS lists, both in Evaluate → BiS list and under each slot.
+- Each slot has its own search: find any item for that slot by name (or a Wowhead link) and add it to your plan without leaving the slot.
+- Adding an item that isn't a suggestion puts it in your picks too (that's how it gets scored), and you stay where you were instead of going back to the list.
+- Items only WoW Forever has get their names from WoWSims when the item data has none.
+
+## 1.10.1 — 2026-12-18
+- Fixed "Some picked items aren't in the upgrade list any more" when simming a plan. Picks that have left the list (you're wearing them now, or they're hidden or filtered out) are left out of the plan, and the plan bar says so with a link to remove them.
+
 ## 1.10.0 — 2026-12-18
 - On phones, every upgrade shows its effort and its Sim, "+ Plan" and details buttons (before, they were hidden), and the top bar scrolls away instead of covering a quarter of the screen.
 - The top bar fits on one line on most screens. Sign out (or Stop) is now in the "Switch character" menu.

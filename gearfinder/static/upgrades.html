@@ -671,7 +671,7 @@ function readControls() {
   save(); filterSummary();
 }
 
-async function run(refresh) {
+async function run(refresh, keepView) {
   if (!state.slug) return;
   if (!status.foreverdb) { showError("Download the item sources first (button above)."); return; }
   showError("");
@@ -679,7 +679,7 @@ async function run(refresh) {
   setLoading(true, refresh ? "Re-importing your character ..." : "Finding upgrades ...");
   try {
     data = await api(`/api/upgrades?${q}`);
-    selSlot = null; showAll = false;
+    if (!keepView) { selSlot = null; showAll = false; }
     render();
     if (refresh) await loadStatus();
   } catch (e) { showError(e.message); }
@@ -761,17 +761,40 @@ let planResult = null;
 const planKey = () => `${state.slug}|${data.role}`;
 function planIds() { state.plans = state.plans || {}; return state.plans[planKey()] || []; }
 function setPlan(ids) { state.plans = state.plans || {}; state.plans[planKey()] = ids; save(); planResult = null; }
-function planBtn(id) {
-  const on = planIds().includes(id);
-  return `<button class="planbtn${on ? " on" : ""}" data-plan="${id}" title="${on ? "Take it out of your plan" : "Add it to a plan you can sim with other picks"}">${on ? "✓ Plan" : "+ Plan"}</button>`;
+function planBtn(id, name) {
+  const on = planIds().includes(id) && planPool().some((c) => c.item.id === id);
+  return `<button class="planbtn${on ? " on" : ""}" data-plan="${id}" data-name="${esc(name || "")}" title="${on ? "Take it out of your plan" : "Add it to a plan you can sim with other picks"}">${on ? "✓ Plan" : "+ Plan"}</button>`;
+}
+// every row a plan can hold: upgrades, your picks, and gear you own
+const planPool = () => [...pool(), ...((data && data.owned_gear) || [])];
+// put any item in the plan. One that isn't a row yet (from Wowhead's BiS list or a
+// search) is added to your picks first, which scores it, then planned.
+async function planAny(id, name) {
+  if (!planPool().some((c) => c.item.id === id)) {
+    showError("");
+    try {
+      await api("/api/pin", POST({slug: state.slug, item_id: id, pinned: true}));
+    } catch (e) { showError(e.message); return; }
+    const keep = {weapons: data.weapons};
+    await run(false, true);
+    Object.assign(data, keep);
+    if (!planPool().some((c) => c.item.id === id)) {
+      showError(`${name || "That item"} couldn't be scored, so it can't go in the plan.`);
+      return;
+    }
+  }
+  setPlan([...planIds().filter((x) => x !== id), id]);
+  renderPlanBits();
 }
 document.addEventListener("click", (e) => {
   const b = e.target.closest && e.target.closest("[data-plan]");
   if (!b) return;
   e.stopPropagation();
   const id = +b.dataset.plan, ids = planIds();
-  setPlan(ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
-  renderPlanBits();
+  if (b.classList.contains("on") || (b.closest("#planBar") && ids.includes(id))) {
+    setPlan(ids.filter((x) => x !== id));
+    renderPlanBits();
+  } else planAny(id, b.dataset.name);
 }, true);
 // -- hidden items: in the data but not actually in the game ----------------------------------
 const hiddenIds = () => new Set((status && status.hidden || []).map((x) => x.id));
@@ -840,9 +863,9 @@ document.addEventListener("click", (e) => {
 
 // after the plan changes: buttons, the plan bar and the gear sheet's "With plan" view
 function renderPlanBits() {
-  document.querySelectorAll("[data-plan]").forEach((b) => { b.outerHTML = planBtn(+b.dataset.plan); });
+  document.querySelectorAll(".planbtn[data-plan]").forEach((b) => { b.outerHTML = planBtn(+b.dataset.plan, b.dataset.name); });
   planBar();
-  if (state.sheet === "plan" && !planIds().length) state.sheet = "worn";
+  if (state.sheet === "plan" && !planRows().length) state.sheet = "worn";
   renderSheet();
 }
 // the enchant planner's picks for this character and spec, with cost and effort when
@@ -855,6 +878,12 @@ function planEnchants() {
     const o = s && s.options.find((x) => String(x.id) === String(id));
     return {slot, id: +id, name: o ? o.name : "", known: !!o, gold: o ? o.how.gold || 0 : 0, hours: o ? o.how.hours || 0 : 0};
   });
+}
+// picks saved earlier that aren't in the list now (worn, hidden or filtered out):
+// kept, in case they come back, but left out of the plan
+function planGone() {
+  const shown = new Set(planRows().map((c) => c.item.id));
+  return planIds().filter((id) => !shown.has(id));
 }
 function planRows() {
   // upgrades, and anything from your bags & bank (better or not) to try in the sim
@@ -907,6 +936,7 @@ function planBar() {
     .map(([g, n]) => `${g}: ${n.join(", ")} (only ${n[n.length - 1]} ends up worn)`);
   const r = planResult, lab = r ? metricShort(r.metric) : simLabel();
   const sg = (v) => (v > 0 ? "+" : "") + v;
+  const gone = planGone();
   el.innerHTML = `<div class="row"><b>Plan</b>
       <div class="chips">${rows.map((c) => `<span class="pc">${itemName(c.item, c.slot)}<button data-plan="${c.item.id}" title="Remove">×</button></span>`).join("")}
         ${eps.length ? `<label class="pc chk" title="Put your enchant picks (Evaluate → Enchants) on top of the plan, on whatever it leaves in each slot">
@@ -918,6 +948,9 @@ function planBar() {
       ${rows.length ? `<button class="link small" id="planClear">clear</button>` : ""}
       ${canSim() ? `<button class="primary runbtn" id="planSim">${r ? "Sim again" : "Sim this plan"}</button>` : ""}</div>
     ${clash.length ? `<div class="small" style="color:var(--warn);margin-top:6px">Same slot twice: ${clash.map(esc).join("; ")}</div>` : ""}
+    ${gone.length ? `<div class="small muted" style="margin-top:6px">${gone.length === 1 ? "1 earlier pick isn't" : `${gone.length} earlier picks aren't`} in the list now
+      (you may be wearing ${gone.length === 1 ? "it" : "them"}, or ${gone.length === 1 ? "it's" : "they're"} hidden or filtered out), so the plan leaves ${gone.length === 1 ? "it" : "them"} out.
+      <button class="link small" id="planDropGone">Remove ${gone.length === 1 ? "it" : "them"}</button></div>` : ""}
     ${!rows.length ? `<div class="small muted" style="margin-top:6px">Add upgrades with "+ Plan" to see them together with your enchants.</div>` : ""}
     ${r ? `<div class="res"><div class="small" style="margin-top:8px">WoWSims, all ${r.steps.filter((x) => x.status === "ok").length} together:
         <b class="${r.delta > 0 ? "sim-up" : "sim-down"}">${sg(r.delta)} ${esc(lab)}</b> (${sg(r.delta_pct)}%)
@@ -938,6 +971,12 @@ function planBar() {
   if ($("planEnchEdit")) $("planEnchEdit").onclick = () => { state.mode = "eval"; state.evalTab = "enchants"; save(); render(); };
   $("planSheet").onclick = () => { state.sheet = state.sheet === "plan" ? "worn" : "plan"; save(); renderSheet(); planBar(); };
   if ($("planSim")) $("planSim").onclick = runPlan;
+  if ($("planDropGone")) $("planDropGone").onclick = () => {
+    const keep = planResult;              // what was simmed didn't include them
+    setPlan(planRows().map((c) => c.item.id));
+    planResult = keep;
+    renderPlanBits();
+  };
 }
 
 async function runPlan() {
@@ -946,7 +985,7 @@ async function runPlan() {
   try {
     const eps = state.planEnch !== false ? planEnchants() : [];
     planResult = await api("/api/sim_plan", POST({slug: state.slug, role: state.role || "", metric: state.metric || "",
-      item_ids: planIds(), enchants: Object.fromEntries(eps.map((e) => [e.slot, e.id])), settings: filterSettings()}));
+      item_ids: planRows().map((c) => c.item.id), enchants: Object.fromEntries(eps.map((e) => [e.slot, e.id])), settings: filterSettings()}));
     planBar();
   } catch (e) { showError(e.message); }
   finally { setLoading(false); }
@@ -1061,7 +1100,7 @@ function upRow(c, i, opts = {}) {
     </div>
     <div class="n"><div class="big gain${c.gain <= 0 ? " neg" : ""}">${g}</div><div class="small">pts${c.gain_pct != null ? ` · ${c.gain_pct}%` : ""}${c.note && c.gain === 0 ? `<br>${esc(c.note)}` : ""}</div></div>
     ${eff}
-    <div class="act">${simResult(c)}${planBtn(c.item.id)}${opts.pin ? `<button class="link small" data-unpin="${c.item.id}" title="Take it off your picks">Unpin</button>` : ""}<span class="muted small">details ▾</span></div>
+    <div class="act">${simResult(c)}${planBtn(c.item.id, c.item.name)}${opts.pin ? `<button class="link small" data-unpin="${c.item.id}" title="Take it off your picks">Unpin</button>` : ""}<span class="muted small">details ▾</span></div>
   </div><div class="detail hidden">${detail(c)}</div>`;
 }
 
@@ -1225,7 +1264,7 @@ async function setPin(id, pinned) {
   } catch (e) { showError(e.message); return; }
   pickQ = ""; pickResults(null);
   const keep = {weapons: data.weapons};
-  await run(false);               // scores it (and fetches its stats and price the first time)
+  await run(false, true);         // scores it (and fetches its stats and price the first time)
   Object.assign(data, keep);
 }
 function wirePicks(el) {
@@ -1298,6 +1337,10 @@ function slotPane(el, slot) {
           ${others.map((o) => ` · other ${esc(o.slot_name.toLowerCase())}: ${o.current ? itemName(o.current, o.slot) : "empty"}`).join("")}</div></div>
       </div></div>
     <div class="sect"><h2>Upgrades for ${esc(name.toLowerCase())}</h2><span class="grow"></span>${sortSeg()}</div>
+    <div class="row" style="margin:-4px 0 10px"><div class="picker" style="max-width:none">
+      <input id="slotQ" type="search" placeholder="Find any ${esc(name.toLowerCase())} by name or Wowhead link to add to your plan" autocomplete="off"
+        aria-label="Find an item for this slot" aria-controls="slotRes" value="${esc(slotQ)}">
+      <div class="pickres hidden" id="slotRes" role="listbox"></div></div></div>
     ${list.length ? `<div class="ups">${list.map((c, i) => upRow(c, i)).join("")}</div>`
       : `<div class="card muted">Nothing better found with these filters.</div>`}
     ${rejectedBlock(simRejected().filter((c) => GROUP(c.slot) === grp), {open: true})}
@@ -1305,7 +1348,7 @@ function slotPane(el, slot) {
       <div class="ups">${data.pinned.filter((c) => GROUP(c.slot) === grp).map((c, i) => upRow(c, 2000 + i, {pin: true})).join("")}</div>` : ""}
     ${ownedBlock(grp, name)}
     <div id="slotBis"></div>`;
-  wireRows(el, list); wireSort(el); wirePicks(el);
+  wireRows(el, list); wireSort(el); wirePicks(el); wireSlotSearch(slot);
   $("backBtn").onclick = () => { selSlot = null; renderSheet(); renderPane(); };
   if (data.bis_info && data.bis_info.known) {
     if (bis && bisFor === bisKey()) slotBis(slot);
@@ -1325,6 +1368,54 @@ function ownedBlock(grp, name) {
     <summary class="muted small">From your bags & bank (${list.length}): ${esc(name.toLowerCase())} you have that don't beat what you'd wear.
       "+ Plan" puts one on to try it in the sim anyway</summary>
     <div class="ups" style="margin-top:8px">${list.map((c, i) => upRow(c, 3000 + i)).join("")}</div></details>`;
+}
+
+// the slot panel's search: any item for this slot, straight into the plan
+let slotQ = "", slotSeq = 0, slotTimer = null;
+function wireSlotSearch(slot) {
+  const q = $("slotQ"), box = $("slotRes");
+  if (!q || !box) return;
+  const show = (r) => {
+    if (!r) { box.classList.add("hidden"); return; }
+    const inPlan = new Set(planRows().map((c) => c.item.id));
+    box.innerHTML = r.items.length ? r.items.map((x) => `<button type="button" role="option" data-slotpick="${x.id}" data-name="${esc(x.name)}" ${inPlan.has(x.id) ? "disabled" : ""}>
+        <span class="q-${esc(x.quality)}">${esc(x.name)}</span>
+        <span class="muted"> · item level ${x.ilvl || "?"}${x.req_level ? ` · level ${x.req_level}` : ""}${inPlan.has(x.id) ? " · in your plan" : " · click to add to your plan"}</span>
+        ${!x.usable ? `<div class="muted" style="color:#e0a24c">${esc(data.character.name)} can't use it</div>` : ""}
+        ${x.never ? '<div class="muted">marked as never added to the game</div>' : ""}
+        ${x.hidden ? '<div class="muted">you hid this one</div>' : ""}</button>`).join("")
+        + (r.total > r.items.length ? `<div class="muted small" style="padding:6px 10px">${r.total - r.items.length} more: type more of the name</div>` : "")
+      : `<div class="muted small" style="padding:8px 10px">No ${esc((GROUP_NAME[GROUP(slot)] || (data.slots.find((x) => x.slot === slot) || {}).slot_name || "gear").toLowerCase())} by that name.</div>`;
+    box.classList.remove("hidden");
+  };
+  const search = async (text) => {
+    const n = ++slotSeq;
+    if (text.trim().length < 2 && !/\d/.test(text)) { show(null); return; }
+    try {
+      const r = await api(`/api/items?${new URLSearchParams({slug: state.slug, q: text, slot})}`);
+      if (n === slotSeq) show(r);
+    } catch (e) { if (n === slotSeq) showError(e.message); }
+  };
+  q.oninput = () => { slotQ = q.value; clearTimeout(slotTimer); slotTimer = setTimeout(() => search(q.value), 200); };
+  q.onfocus = () => { if (slotQ) search(slotQ); };
+  q.onkeydown = (e) => {
+    if (e.key === "Escape") show(null);
+    const first = box.querySelector("button:not([disabled])");
+    if (e.key === "ArrowDown" && first) { e.preventDefault(); first.focus(); }
+    if (e.key === "Enter" && first) { e.preventDefault(); first.click(); }
+  };
+  box.onkeydown = (e) => {
+    const all = [...box.querySelectorAll("button:not([disabled])")], i = all.indexOf(document.activeElement);
+    if (e.key === "ArrowDown" && i < all.length - 1) { e.preventDefault(); all[i + 1].focus(); }
+    if (e.key === "ArrowUp") { e.preventDefault(); (i > 0 ? all[i - 1] : q).focus(); }
+    if (e.key === "Escape") { show(null); q.focus(); }
+  };
+  box.onclick = async (e) => {
+    const b = e.target.closest("[data-slotpick]");
+    if (!b || b.disabled) return;
+    slotQ = ""; show(null);
+    await planAny(+b.dataset.slotpick, b.dataset.name);
+  };
 }
 
 function slotBis(slot) {
@@ -1363,7 +1454,7 @@ function sheetViews() {
   for (const s of data.slots) if (s.current) best[s.slot] = s.current;
   if ((data.owned.swaps || []).length) v.push({id: "best", label: "Best owned", gear: best});
   if (data.owned.sim && data.owned.sim.gear) v.push({id: "sim", label: "Best in sim", gear: data.owned.sim.gear});
-  if (planIds().length) v.push({id: "plan", label: "With plan", gear: planGear(data.owned.sim && data.owned.sim.gear ? data.owned.sim.gear : best)});
+  if (planRows().length) v.push({id: "plan", label: "With plan", gear: planGear(data.owned.sim && data.owned.sim.gear ? data.owned.sim.gear : best)});
   return v;
 }
 const currentView = () => { const v = sheetViews(); return v.find((x) => x.id === state.sheet) || v[0]; };
@@ -2153,7 +2244,7 @@ function bisItem(o, slot) {
   const gain = o.blocked && !inSet ? `<span class="muted">${esc(o.blocked)}</span>` : o.gain == null || inSet ? "" : `<span class="${o.gain > 0 ? "gain" : "sim-down"}" title="Points for ${esc(data.role_label)} by this finder's stat weights, against your best gear">${o.gain > 0 ? "+" : ""}${o.gain} pts</span>`;
   return `<span class="wpn">${url ? `<img src="${esc(url)}" alt="">` : ""}${itemName(it, slot)}</span>
     ${!o.usable ? '<span class="muted small"> · not usable yet</span>' : ""}
-    <div class="small">${how}${gain ? ` · ${gain}` : ""}${!inSet && !o.have ? ` · ${hideBtn(it, "hide")}` : ""}</div>`;
+    <div class="small">${how}${gain ? ` · ${gain}` : ""}${!inSet && !o.have ? ` · ${hideBtn(it, "hide")}` : ""}${!inSet && o.wh_kind !== "tbc" ? ` ${planBtn(o.id, it.name)}` : ""}</div>`;
 }
 
 function bisTab() {
