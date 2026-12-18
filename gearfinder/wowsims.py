@@ -1006,6 +1006,8 @@ class Simmer:
             if sl == "MAIN_HAND" and (item.get("kind") == "TWO_HAND") != \
                     (kinds.get("MAIN_HAND") == "TWO_HAND"):
                 ench = 0
+            if cand.get("have"):
+                ench = item.get("enchant") or 0      # yours: goes on as it is
             spec, _ = item_spec(self.sd, item["id"], item.get("name", ""), ench)
             g[sl] = spec
             if item.get("kind") == "TWO_HAND":

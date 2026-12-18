@@ -1543,10 +1543,36 @@ def _pinned_rows(fdb: ForeverDB, char: Character, worn: Character, cache: ItemCa
 
 
 def all_rows(res: dict) -> list[dict]:
-    """Every upgrade row in a find_upgrades() result, pinned items included."""
+    """Every upgrade row in a find_upgrades() result, pinned items and your bag and
+    bank gear included."""
     return (res["ranked"] + res["biggest"] + [r for s in res["slots"]
                                               for r in s["best_value"] + s["biggest"]]
-            + (res.get("pinned") or []))
+            + (res.get("pinned") or []) + (res.get("owned_gear") or []))
+
+
+def _owned_rows(char: Character, owned: list[G.Item], weights) -> list[dict]:
+    """Every piece you wear, or have in your bags and bank, that you could put on, as an upgrade-style row,
+    better or worse than what it would replace: so it can go in a plan and be simmed.
+    Pieces the best owned set already wears are left out."""
+    wearing = {id(it) for it in char.gear.values() if it is not None}
+    out, seen = [], set()
+    for item in owned:
+        if id(item) in wearing or item.id in seen:
+            continue
+        seen.add(item.id)
+        best = None
+        for slot in G.target_slots(item.kind, char.cls_id):
+            gain, base, rep, note = _gain(char, item, weights, slot)
+            if math.isfinite(gain) and (best is None or gain > best[0]):
+                best = (gain, base, rep, note, slot)
+        if best is None:
+            continue                      # can't go on with this gear (unique, say)
+        gain, base, rep, note, slot = best
+        c = Candidate(item, slot, gain, base, rep, [], note,
+                      set_info(char, item, slot, weights)).as_dict(weights)
+        c.update(owned=True, extra=True, have=item.where or "equipped", hours=0, efficiency=0)
+        out.append(c)
+    return sorted(out, key=lambda c: -c["gain"])
 
 
 def find_upgrades(fdb: ForeverDB, char: Character, cache: ItemCache, market: Market,
@@ -1677,6 +1703,8 @@ def find_upgrades(fdb: ForeverDB, char: Character, cache: ItemCache, market: Mar
         "biggest": [c.as_dict(weights) for c in sorted(cands, key=lambda c: -c.gain)[:20]],
         "slots": slots,
         "dungeons": dungeon_plan(in_dungeons, s),
+        "owned_gear": _owned_rows(char, [it for it in worn_char.gear.values() if it is not None]
+                                  + list(owned or []), weights),
         "pinned": _pinned_rows(fdb, char, worn_char, cache, market, finder, weights,
                                pinned or [], owned if have is None else have,
                                {c.item.id for c in cands}, api),

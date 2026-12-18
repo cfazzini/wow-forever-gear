@@ -831,7 +831,8 @@ function planEnchants() {
   });
 }
 function planRows() {
-  const all = pool();
+  // upgrades, and anything from your bags & bank (better or not) to try in the sim
+  const all = [...pool(), ...(data.owned_gear || [])];
   return planIds().map((id) => all.find((c) => c.item.id === id)).filter(Boolean);
 }
 // where each pick goes on the sheet: its slot, or the other of a ring/trinket pair
@@ -886,7 +887,7 @@ function planBar() {
           <input type="checkbox" id="planEnch" ${withEnch ? "checked" : ""}> + ${eps.length} enchant${eps.length > 1 ? "s" : ""}</label>
           <button class="link small" id="planEnchEdit">edit</button>` : ""}</div>
       <span class="grow"></span>
-      <span class="small muted">~${hours(hrs).replace("~", "")} effort${nRaid ? ` + ${nRaid} raid drop${nRaid > 1 ? "s" : ""}` : ""}${enGold ? ` · ~${gold(enGold)} for enchants` : ""}${enKnown ? "" : " (open Enchants for their cost)"}${rows.length ? ` · +${+pts.toFixed(1)} pts (added up)` : ""}</span>
+      <span class="small muted">${hrs > 0 || nRaid ? `~${hours(hrs).replace("~", "")} effort` : "no effort (all yours)"}${nRaid ? ` + ${nRaid} raid drop${nRaid > 1 ? "s" : ""}` : ""}${enGold ? ` · ~${gold(enGold)} for enchants` : ""}${enKnown ? "" : " (open Enchants for their cost)"}${rows.length ? ` · ${pts >= 0 ? "+" : ""}${+pts.toFixed(1)} pts (added up)` : ""}</span>
       <button class="link small" id="planSheet">${state.sheet === "plan" ? "hide on sheet" : "show on sheet"}</button>
       ${rows.length ? `<button class="link small" id="planClear">clear</button>` : ""}
       ${canSim() ? `<button class="primary runbtn" id="planSim">${r ? "Sim again" : "Sim this plan"}</button>` : ""}</div>
@@ -1034,7 +1035,7 @@ function upRow(c, i, opts = {}) {
     </div>
     <div class="n"><div class="big gain${c.gain <= 0 ? " neg" : ""}">${g}</div><div class="small">pts${c.gain_pct != null ? ` · ${c.gain_pct}%` : ""}${c.note && c.gain === 0 ? `<br>${esc(c.note)}` : ""}</div></div>
     ${eff}
-    <div class="act">${simResult(c)}${c.have ? "" : planBtn(c.item.id)}${opts.pin ? `<button class="link small" data-unpin="${c.item.id}" title="Take it off your picks">Unpin</button>` : ""}<span class="muted small">details ▾</span></div>
+    <div class="act">${simResult(c)}${planBtn(c.item.id)}${opts.pin ? `<button class="link small" data-unpin="${c.item.id}" title="Take it off your picks">Unpin</button>` : ""}<span class="muted small">details ▾</span></div>
   </div><div class="detail hidden">${detail(c)}</div>`;
 }
 
@@ -1276,6 +1277,7 @@ function slotPane(el, slot) {
     ${rejectedBlock(simRejected().filter((c) => GROUP(c.slot) === grp), {open: true})}
     ${(data.pinned || []).some((c) => GROUP(c.slot) === grp) ? `<div class="sect"><h2>Your picks for ${esc(name.toLowerCase())}</h2></div>
       <div class="ups">${data.pinned.filter((c) => GROUP(c.slot) === grp).map((c, i) => upRow(c, 2000 + i, {pin: true})).join("")}</div>` : ""}
+    ${ownedBlock(grp, name)}
     <div id="slotBis"></div>`;
   wireRows(el, list); wireSort(el); wirePicks(el);
   $("backBtn").onclick = () => { selSlot = null; renderSheet(); renderPane(); };
@@ -1286,6 +1288,17 @@ function slotPane(el, slot) {
         <button class="link" id="slotBisLoad">Get Wowhead's BiS list</button> for ${esc(data.role_label)} (fetched once, kept for a week).</div>`;
     if ($("slotBisLoad")) $("slotBisLoad").onclick = () => loadBis(false, () => slotBis(slot));
   }
+}
+
+// everything in your bags & bank for this slot, worse ones too, to put in a plan
+function ownedBlock(grp, name) {
+  const inPool = new Set(pool().map((c) => c.item.id));
+  const list = (data.owned_gear || []).filter((c) => GROUP(c.slot) === grp && !inPool.has(c.item.id));
+  if (!list.length) return "";
+  return `<details class="rejected" style="margin-top:14px" ${planIds().some((id) => list.some((c) => c.item.id === id)) ? "open" : ""}>
+    <summary class="muted small">From your bags & bank (${list.length}): ${esc(name.toLowerCase())} you have that don't beat what you'd wear.
+      "+ Plan" puts one on to try it in the sim anyway</summary>
+    <div class="ups" style="margin-top:8px">${list.map((c, i) => upRow(c, 3000 + i)).join("")}</div></details>`;
 }
 
 function slotBis(slot) {

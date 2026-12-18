@@ -4,6 +4,9 @@ The site shows this list under "What's new". Newest first; each version is
 `## VERSION — DATE`, then one line per change. Lines starting "Admins:" are only shown
 to the site's admins.
 
+## 1.8.0 — 2026-12-18
+- Click a slot on the gear sheet to see everything you have for it in your bags and bank, worse pieces included. "+ Plan" puts any of them on, so you can sim gear you own even when the points say it's worse. Pieces you wear that the best set swaps out are there too.
+
 ## 1.7.0 — 2026-12-18
 - Evaluate → Talents shows your class's talent trees with your talents. Change them (click to add a point, right-click to take one off, or paste a talents string) and sim the build against the talents you play, on the gear you wear.
 - "Use for all sims" saves a build for that character and spec: upgrades, plans, the gear sheet and stat weights all sim with it until you go back to the talents you play.
