@@ -7,6 +7,8 @@ unless you pass --host.
 from __future__ import annotations
 
 import json
+import logging
+import os
 import shutil
 import re
 import math
@@ -14,11 +16,12 @@ from dataclasses import replace
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-import traceback
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
+
+log = logging.getLogger("gearfinder")
 
 from . import gear as G
 from . import inventory as I
@@ -38,6 +41,11 @@ _ctx = threading.local()
 
 def current_user() -> dict | None:
     return getattr(_ctx, "user", None)
+
+
+def _who() -> str:
+    u = current_user()
+    return f"[{u['name']}]" if u else "[-]"
 
 
 class App:
@@ -67,6 +75,7 @@ class App:
                           if cfg.profiteer else None)
         self._icons: dict[str, str] | None = None
         self.lock = threading.Lock()
+        self._last_step = ""
         self.progress = {"busy": False, "message": "", "done": 0, "total": 0}
 
     # -- shared resources
@@ -95,6 +104,13 @@ class App:
 
     def _step(self, message, done=0, total=0):
         self.progress.update(message=message, done=done, total=total)
+        # one line per kind of step ("3 of 40" and "4 of 40" are the same step)
+        shape = re.sub(r"[\d,.]+", "#", message)
+        if shape != self._last_step:
+            self._last_step = shape
+            log.info("  %s%s", message, f" ({total} to do)" if total else "")
+        else:
+            log.debug("  %s %s/%s", message, done, total)
 
     # -- API
     # hidden items and picks are each friend's own when hosted
@@ -563,7 +579,7 @@ class App:
         try:
             res["icons"] = self.icons(self._icon_ids(res))
         except Exception:           # icons are decoration; never fail the page over them
-            traceback.print_exc()
+            log.warning("item icons failed", exc_info=True)
             res["icons"] = {}
 
     def _sim_info(self, char, role: str) -> dict:
@@ -1278,9 +1294,19 @@ class App:
         if not self.lock.acquire(blocking=False):
             raise RuntimeError("Busy with another request, try again in a moment.")
         self.progress.update(busy=True, message="", done=0, total=0)
+        self._last_step = ""
+        name = getattr(job, "__name__", "job")
+        what = " ".join(str(a) for a in args[:2] if isinstance(a, str) and a)
+        log.info("%s %s%s", _who(), name, f" ({what})" if what else "")
+        t0 = time.monotonic()
+        ok = False
         try:
-            return job(*args)
+            out = job(*args)
+            ok = True
+            return out
         finally:
+            log.info("%s %s %s in %.1fs", _who(), name, "done" if ok else "failed",
+                     time.monotonic() - t0)
             self.progress.update(busy=False, message="", done=0, total=0)
             self.lock.release()
 
@@ -1300,7 +1326,7 @@ def _call(fn):
     except (ValueError, FileNotFoundError, RuntimeError) as e:
         return 400, {"error": str(e)}
     except Exception as e:  # noqa: BLE001
-        traceback.print_exc()
+        log.exception("%s request failed", _who())
         return 500, {"error": f"{type(e).__name__}: {e}"}
 
 
@@ -1413,10 +1439,29 @@ def make_handler(app: App):
     hosted = app.users is not None
 
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, fmt, *args):  # keep the terminal quiet
-            pass
+        def log_message(self, fmt, *args):  # our own request log is below
+            log.debug("http: " + fmt, *args)
+
+        def _client(self) -> str:
+            # behind a Cloudflare tunnel every request comes from cloudflared
+            return (self.headers.get("CF-Connecting-IP")
+                    or (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+                    or self.client_address[0])
+
+        def _log(self, code: int, body):
+            path = self.path
+            if path.startswith(H.INVITE_PATH):
+                path = H.INVITE_PATH + "<invite>"          # never log invite tokens
+            took = time.monotonic() - getattr(self, "_t0", time.monotonic())
+            err = body.get("error") if isinstance(body, dict) else None
+            quiet = path.startswith(("/api/progress", "/healthz"))
+            level = (logging.DEBUG if quiet and code < 400 else logging.ERROR if code >= 500
+                     else logging.WARNING if code in (401, 403, 413) else logging.INFO)
+            log.log(level, "%s %s %s %s -> %d %.2fs%s", _who(), self._client(), self.command,
+                    path[:200], code, took, f"  ({err})" if err else "")
 
         def _send(self, code: int, body, ctype="application/json", headers=None):
+            self._log(code, body)
             data = body if isinstance(body, bytes) else json.dumps(_finite(body)).encode()
             self.send_response(code)
             self.send_header("Content-Type", ctype)
@@ -1470,6 +1515,7 @@ def make_handler(app: App):
             return _ctx.user
 
         def do_GET(self):
+            self._t0 = time.monotonic()
             try:
                 self._get()
             finally:
@@ -1480,13 +1526,18 @@ def make_handler(app: App):
             if path == "/healthz":
                 return self._send(200, b"ok", "text/plain")
             if self._foreign():
+                log.warning("refused: Host %r, Origin %r (is GEARFINDER_PUBLIC_URL right?)",
+                            self.headers.get("Host"), self.headers.get("Origin"))
                 return self._send(403, {"error": "not allowed"})
             if hosted:
                 if path.startswith(H.INVITE_PATH):
                     token = path[len(H.INVITE_PATH):]
-                    if app.users.check(token) is None:
+                    who = app.users.check(token)
+                    if who is None:
+                        log.warning("invite link that doesn't work from %s", self._client())
                         return self._page(403, "This invite link doesn't work any more. "
                                                "Ask for a new one.")
+                    log.info("%s signed in with their invite link", f"[{who['name']}]")
                     return self._send(303, b"", "text/plain",
                                       {"Location": "/", **self._session(token, 400 * 86400)})
                 if path == "/signout":
@@ -1508,6 +1559,7 @@ def make_handler(app: App):
             self._send(*route(app, "GET", self.path))
 
         def do_POST(self):
+            self._t0 = time.monotonic()
             try:
                 self._post()
             finally:
@@ -1516,6 +1568,8 @@ def make_handler(app: App):
         def _post(self):
             # JSON only: a browser won't send that cross-site without asking us first
             if self._foreign() or not (self.headers.get("Content-Type") or "").startswith("application/json"):
+                log.warning("refused: Host %r, Origin %r", self.headers.get("Host"),
+                            self.headers.get("Origin"))
                 return self._send(403, {"error": "not allowed"})
             path = urlparse(self.path).path
             if hosted:
@@ -1580,10 +1634,37 @@ def _already_running(url: str) -> bool:
         return False
 
 
+def setup_logging(hosted: bool) -> None:
+    """GEARFINDER_LOG=debug|info|warning|error (default: info when hosted, so `docker logs`
+    shows every request; warning on your own computer)."""
+    name = (os.getenv("GEARFINDER_LOG") or ("info" if hosted else "warning")).upper()
+    level = getattr(logging, name, None)
+    if not isinstance(level, int):
+        level = logging.INFO
+    h = logging.StreamHandler()
+    h.setFormatter(logging.Formatter("%(asctime)s %(levelname)-7s %(message)s", "%Y-%m-%d %H:%M:%S"))
+    log.handlers[:] = [h]
+    log.setLevel(level)
+    log.propagate = False
+
+
 def serve(cfg: Config, host: str = "127.0.0.1", port: int = 8765, open_browser: bool = True):
     url = f"http://{'127.0.0.1' if host in ('0.0.0.0', '') else host}:{port}/"
     app = App(cfg)
+    setup_logging(app.users is not None)
+    st = app.status()
+    log.info("data: %s", cfg.data_dir)
+    log.info("item sources: %s", f"ForeverDB {st['foreverdb']['build']} "
+             f"({st['foreverdb']['age_days']:.0f} days old)" if st["foreverdb"] else "not downloaded")
+    log.info("WoWSims: %s", f"{st['wowsims']['version']} ({len(st['wowsims']['specs'])} specs)"
+             if st["wowsims"] else "not installed")
+    log.info("Blizzard keys: %s; AH prices: %s; characters: %d",
+             f"set ({cfg.keys_from})" if app.has_keys else "MISSING",
+             "Forever Profiteer" if cfg.profiteer else "off", len(st["characters"]))
     if app.users is not None:
+        log.info("public URL: %s; invites: %s", H.public_url() or "NOT SET",
+                 ", ".join(u["name"] + (" (admin)" if u["admin"] else "") for u in app.users.all())
+                 or "none")
         open_browser = False
         print(f"Hosted mode: friends sign in with invite links ({len(app.users.all())} so far).")
         if not H.public_url():

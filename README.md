@@ -108,6 +108,11 @@ To update, push to GitHub, wait for the workflow, then press Update in Dockge. I
 image is private, run `docker login ghcr.io` on the server once, with a GitHub token that
 has `read:packages`.
 
+`docker logs -f gearfinder` (or the stack's log in Dockge) shows each request with who made it,
+the visitor's address (from Cloudflare's header), how long it took and why it failed, plus
+sign-ins, refused requests and every job's steps. Set `GEARFINDER_LOG=debug` for more, or
+`warning` for only problems.
+
 Everything the site keeps is in the `gearfinder-data` volume: item data, WoWSims, the
 characters friends import, and the invite list (`users.json`, which holds hashes only).
 To update the app, pull or copy the new code and run `docker compose up -d --build`.

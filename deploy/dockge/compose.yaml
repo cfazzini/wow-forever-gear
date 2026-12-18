@@ -14,6 +14,8 @@ services:
       BLIZZARD_CLIENT_SECRET: ${BLIZZARD_CLIENT_SECRET}
       BLIZZARD_REGION: ${BLIZZARD_REGION:-us}
       GEARFINDER_PUBLIC_URL: ${GEARFINDER_PUBLIC_URL}
+      # debug (every progress tick), info (each request, sign-in and job), warning or error
+      GEARFINDER_LOG: ${GEARFINDER_LOG:-info}
     volumes:
       - gearfinder-data:/data
     ports:
