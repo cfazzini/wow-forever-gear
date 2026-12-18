@@ -266,6 +266,15 @@
   #hiddenList { max-height: 220px; overflow: auto; margin: 4px 0 0; padding: 0; list-style: none; }
   #hiddenList li { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; padding: 2px 0; }
   /* admin panel (hosted mode) */
+  .newsdot { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 4px; border-radius: 9px;
+         background: var(--accent); color: #1b1606; font-size: 11px; font-weight: 700; text-align: center; }
+  #appFoot { max-width: 1320px; margin: 24px auto 18px; padding: 0 20px; font-size: 12px; color: var(--muted); text-align: center; }
+  #newsBody ul { margin: 4px 0 0; padding-left: 20px; } #newsBody li { margin: 3px 0; }
+  #newsBody .ver { display: flex; gap: 8px; align-items: baseline; margin-top: 16px; }
+  #newsBody .ver h3 { margin: 0; font-size: 15px; color: var(--text); }
+  dialog#newsDlg { width: min(640px, 94vw); max-height: 88vh; background: var(--panel); color: var(--text);
+         border: 1px solid var(--line); border-radius: 12px; padding: 0; box-shadow: 0 20px 60px #000c; }
+  dialog#newsDlg::backdrop { background: #000a; }
   dialog#adminDlg { width: min(760px, 94vw); max-height: 88vh; background: var(--panel); color: var(--text);
          border: 1px solid var(--line); border-radius: 12px; padding: 0; box-shadow: 0 20px 60px #000c; }
   dialog#adminDlg::backdrop { background: #000a; }
@@ -332,10 +341,15 @@
         <button id="refreshBtn" class="hidden">Re-import this character from Blizzard</button>
       </div>
     </details>
+    <button class="small" id="newsBtn" title="The version running and what changed">What's new</button>
     <button class="small hidden" id="adminBtn" title="Invites, data updates and characters on this site">Admin</button>
     <button class="link small" id="quitBtn" title="Stop the gear finder (closing the tab leaves it running)">Stop</button>
   </div>
 </header>
+<dialog id="newsDlg" aria-labelledby="newsTitle">
+  <div class="adm-head"><h2 id="newsTitle">What's new</h2><button id="newsClose" aria-label="Close">Close</button></div>
+  <div class="adm-body" id="newsBody"></div>
+</dialog>
 <dialog id="adminDlg" aria-labelledby="adminTitle">
   <div class="adm-head"><h2 id="adminTitle">Admin</h2><button id="adminClose" aria-label="Close">Close</button></div>
   <div class="adm-body" id="adminBody"></div>
@@ -387,6 +401,7 @@
     </div>
   </footer>
 </main>
+<footer id="appFoot"></footer>
 
 <div id="loading" class="toast hidden" role="status"><div class="spin"></div>
   <div><div id="loadMsg">Working ...</div><progress id="loadBar" class="hidden"></progress></div></div>
@@ -549,6 +564,7 @@ async function loadStatus() {
     $("quitBtn").title = "Sign out on this browser (your invite link signs you in again)";
   }
   $("adminBtn").classList.toggle("hidden", !(HOSTED() && status.hosted.admin));
+  renderVersion();
   if (!status.keys && !ADMIN()) setup.push(`<div><b>This site isn't set up yet:</b> it has no Blizzard API keys. Ask whoever runs it.</div>`);
   else if (!status.keys && HOSTED()) setup.push(`<div><b>No Blizzard API keys:</b> set BLIZZARD_CLIENT_ID and BLIZZARD_CLIENT_SECRET
       in the server's .env and restart it.</div>`);
@@ -1983,6 +1999,35 @@ $("quitBtn").onclick = async () => {
   document.body.innerHTML = `<div class="panel" style="max-width:520px;margin:80px auto;text-align:center">
     <h2>Gear finder stopped</h2><p class="muted">You can close this tab.</p></div>`;
 };
+// -- version and what's new ------------------------------------------------------
+function unseenVersions() {
+  const app = status && status.app;
+  if (!app || !app.changes.length) return [];
+  if (!state.seenVersion) { state.seenVersion = app.version; save(); return []; }   // first visit
+  const i = app.changes.findIndex((c) => c.version === state.seenVersion);
+  return i < 0 ? app.changes : app.changes.slice(0, i);
+}
+function renderVersion() {
+  const app = status && status.app;
+  if (!app) return;
+  const n = unseenVersions().length;
+  $("newsBtn").innerHTML = `What's new${n ? `<span class="newsdot" title="${n} new since you last looked">${n}</span>` : ""}`;
+  const when = app.date ? Date.parse(app.date) / 1000 : null;
+  $("appFoot").innerHTML = `Gear Finder <b>${esc(app.version)}</b>${app.commit ? ` · build <code title="the code's git commit">${esc(app.commit)}</code>` : ""}${when ? ` · updated ${ago(when)}` : ""}
+    · <button class="link small" id="newsLink">What's new</button>`;
+  $("newsLink").onclick = openNews;
+}
+function openNews() {
+  const app = status.app, fresh = new Set(unseenVersions().map((c) => c.version));
+  $("newsBody").innerHTML = `<p class="muted small" style="margin-top:12px">Running version <b>${esc(app.version)}</b>${app.commit ? `, build ${esc(app.commit)}` : ""}${app.date ? ` (${esc(new Date(app.date).toLocaleString())})` : ""}.</p>`
+    + app.changes.map((c) => `<div class="ver"><h3>${esc(c.version)}</h3><span class="muted small">${esc(c.date)}</span>${fresh.has(c.version) ? '<span class="tag gold">new</span>' : ""}</div>
+      <ul>${c.items.map((i) => `<li>${i.admin ? '<span class="tag">admin</span> ' : ""}${esc(i.text)}</li>`).join("")}</ul>`).join("");
+  $("newsDlg").showModal();
+  state.seenVersion = app.version; save(); renderVersion();
+}
+$("newsBtn").onclick = openNews;
+$("newsClose").onclick = () => $("newsDlg").close();
+
 // -- admin panel (hosted mode, admins only) --------------------------------------
 let adminLink = null;     // {name, link}: a new invite, shown until the panel closes
 let adminKey = null;      // {name, key, server}: a new sim worker key, likewise
@@ -2047,6 +2092,7 @@ function renderAdmin(a) {
     ${key}
     <h3>Data</h3>
     <table class="adm-table">
+      <tr><td>Gear Finder</td><td>${esc(status.app.version)}${status.app.commit ? ` <span class="muted">· build ${esc(status.app.commit)}${status.app.date ? ` · ${ago(Date.parse(status.app.date) / 1000)}` : ""}</span>` : ""}</td><td></td></tr>
       <tr><td>Item sources</td><td>${fdb}</td><td class="act"><button data-act="data" data-what="items">Update</button></td></tr>
       <tr><td>Simulator</td><td>${sims}</td><td class="act"><button data-act="data" data-what="sim">Update</button></td></tr>
       <tr><td>Blizzard API</td><td>${a.keys ? "keys set" : '<span style="color:var(--bad)">no keys: set them in the server\'s .env</span>'}</td><td></td></tr>

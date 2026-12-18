@@ -1,0 +1,34 @@
+# What's new
+
+The site shows this list under "What's new". Newest first; each version is
+`## VERSION — DATE`, then one line per change. Lines starting "Admins:" are only shown
+to the site's admins.
+
+## 1.5.0 — 2026-12-18
+- The version is at the bottom of the page, and "What's new" lists every change. A badge on it means something changed since you last looked.
+
+## 1.4.0 — 2026-12-18
+- Points now use stat weights measured in WoWSims for your character and gear: what one more point of each stat is really worth to you (hit near its cap counts less, for example). They're measured again when your gear changes.
+- Filters shows your measured weights next to the standard ones, and can switch back to the standard ones.
+- Feral: "+attack power in Cat form" on items now counts.
+
+## 1.3.0 — 2026-12-18
+- Set bonuses count: a set piece that turns a bonus on is worth more, and replacing a piece that turns one off costs it.
+- Each suggestion says which set bonus it turns on or off.
+- "Held back by set bonuses" lists upgrades that are only held back because they'd break a set bonus you have.
+- Your best set from bags and bank keeps a set bonus when it's worth more than a better single item.
+- "Improves your chance to hit / get a critical strike by 1%" on older items now counts.
+
+## 1.2.0 — 2026-12-18
+- Sims run several at a time, so checking upgrades in WoWSims is quicker.
+- Admins: sims can run on a faster computer (Admin > Sim workers).
+
+## 1.1.0 — 2026-12-18
+- Admins: an Admin panel for invite links, data updates and characters.
+- Admins: the server log shows every request, sign-in and job.
+
+## 1.0.0 — 2026-12-18
+- The gear finder as a shared site: sign in with your invite link.
+- Suggestions from drops, quests, vendors, crafting and the auction house, ranked by how big the upgrade is against the effort to get it.
+- WoWSims checks for most DPS and tank specs, including rogues, mages, warlocks and warriors.
+- Your own hidden items and picks, and the Gear Finder Sync addon to download.

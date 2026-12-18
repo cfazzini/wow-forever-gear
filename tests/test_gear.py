@@ -427,3 +427,16 @@ class AddonGearTest(unittest.TestCase):
         hat = gear["HEAD"]
         self.assertEqual((hat.id, hat.enchant, hat.where), (2, 2544, "equipped"))
         self.assertEqual(hat.stats.get("INTELLECT"), 20)
+
+
+class VersionTest(unittest.TestCase):
+    def test_changelog_gives_the_version_and_hides_admin_lines(self):
+        from gearfinder import version as V
+        ch = V.changes()
+        self.assertTrue(ch and all(c["items"] for c in ch))
+        self.assertRegex(ch[0]["version"], r"^\d+\.\d+\.\d+$")
+        self.assertEqual(V.info()["version"], ch[0]["version"])
+        everyone = V.info(admin=False)["changes"]
+        self.assertFalse(any(i["admin"] for c in everyone for i in c["items"]))
+        self.assertTrue(any(i["admin"] for c in ch for i in c["items"]))
+        self.assertFalse(any(i["text"].startswith("Admins:") for c in ch for i in c["items"]))

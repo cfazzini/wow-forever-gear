@@ -24,6 +24,7 @@ from urllib.parse import parse_qs, urlparse
 log = logging.getLogger("gearfinder")
 
 from . import gear as G
+from . import version as V
 from . import inventory as I
 from . import upgrades as U
 from . import bis as BIS
@@ -157,7 +158,12 @@ class App:
                 "addon_files": [str(p) for p in self.inv.sv_files()],
                 "roles": G.ROLE_LABELS, "metrics": {k: v[2] for k, v in W.METRICS.items()},
                 "settings": vars(U.Settings.from_config(self.cfg)),
-                "progress": self.progress, **self._hosted_status()}
+                "progress": self.progress, **self._hosted_status(),
+                "app": V.info(admin=self._is_admin())}
+
+    def _is_admin(self) -> bool:
+        u = current_user()
+        return self.users is None or bool(u and u["admin"])
 
     def _hosted_status(self) -> dict:
         u = current_user()

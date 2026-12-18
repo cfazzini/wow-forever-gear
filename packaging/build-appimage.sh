@@ -63,6 +63,12 @@ rm -rf "$APPDIR"/usr/python/lib/tcl* "$APPDIR"/usr/python/lib/tk* "$APPDIR"/usr/
 
 # the app: code, page, sim templates and the in-game addon; nothing from data/ or config.toml
 cp -r "$ROOT/gearfinder" "$ROOT/addon" "$ROOT/config.example.toml" "$ROOT/README.md" "$APPDIR/usr/app/"
+# which build this is (the AppImage has no git to ask)
+if commit=$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null); then
+  dirty=$(git -C "$ROOT" status --porcelain -- gearfinder | head -1)
+  printf '{"commit": "%s%s", "date": "%s"}' "$commit" "${dirty:+-dirty}" \
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$APPDIR/usr/app/gearfinder/_build.json"
+fi
 find "$APPDIR/usr/app" -name __pycache__ -prune -exec rm -rf {} +
 # compiled once here, since the AppImage can't write .pyc files when it runs
 "$PY" -m compileall -q -j 0 "$APPDIR/usr/app" "$PYLIB" >/dev/null || true

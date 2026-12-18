@@ -19,6 +19,11 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY gearfinder ./gearfinder
 COPY addon ./addon
 COPY config.example.toml README.md ./
+# which build this is, for the page's footer and "What's new" (set by the GitHub workflow)
+ARG GIT_SHA=""
+ARG BUILD_DATE=""
+RUN if [ -n "$GIT_SHA" ]; then \
+      printf '{"commit": "%s", "date": "%s"}' "$GIT_SHA" "$BUILD_DATE" > gearfinder/_build.json; fi
 
 USER gearfinder
 VOLUME /data

@@ -164,6 +164,14 @@ RestartSec=30
 WantedBy=default.target
 ```
 
+### Versions and "What's new"
+
+The page's footer shows the version, the build (git commit) and when it was built, and
+**What's new** lists the changes, with a badge for ones you haven't seen. Both come from
+[gearfinder/CHANGELOG.md](gearfinder/CHANGELOG.md): add a `## VERSION — DATE` section
+with a line per change when you change something people will notice (lines starting
+"Admins:" are only shown to admins). The newest section's heading is the version.
+
 ## Blizzard keys and auction prices
 
 Put your Blizzard API keys (free at https://develop.battle.net) in `config.toml`
