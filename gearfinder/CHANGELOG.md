@@ -4,6 +4,9 @@ The site shows this list under "What's new". Newest first; each version is
 `## VERSION — DATE`, then one line per change. Lines starting "Admins:" are only shown
 to the site's admins.
 
+## 1.8.1 — 2026-12-18
+- Item icons show in the "From your bags & bank" list.
+
 ## 1.8.0 — 2026-12-18
 - Click a slot on the gear sheet to see everything you have for it in your bags and bank, worse pieces included. "+ Plan" puts any of them on, so you can sim gear you own even when the points say it's worse. Pieces you wear that the best set swaps out are there too.
 

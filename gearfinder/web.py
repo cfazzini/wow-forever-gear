@@ -690,7 +690,7 @@ class App:
             for c in (row.get("best_value") or []) + (row.get("biggest") or []):
                 ids.add(c["item"]["id"])
         # every upgrade row shows its icon
-        for key in ("ranked", "biggest", "sim_ranked", "pinned"):
+        for key in ("ranked", "biggest", "sim_ranked", "pinned", "owned_gear"):
             for c in res.get(key) or []:
                 ids.add(c["item"]["id"])
         for d in res.get("dungeons") or []:
