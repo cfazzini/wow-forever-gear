@@ -278,6 +278,32 @@ class Sources(unittest.TestCase):
         self.assertAlmostEqual(plan[0]["p_any"], 0.75)
         self.assertEqual(plan[0]["items"][0]["runs"], 2.0)
 
+    def test_instance_loot_lists_dungeons_raids_and_quests(self):
+        s = U.Settings()
+        helm, ring, cloak = (G.Item(10, "Helm", kind="HEAD"), G.Item(12, "Ring", kind="FINGER"),
+                             G.Item(13, "Cloak", kind="BACK"))
+        dun = U.Source("drop", "Scholomance: Boss", "x", s.dungeon_hours / 0.5, group="group",
+                       instance="Scholomance", instance_kind="dungeon")
+        quest = U.Source("quest", "A Quest", "quest reward", 3, group="group", quest=7,
+                         instance="Scholomance", instance_kind="dungeon")
+        raid = U.Source("drop", "Molten Core: Rag", "x", s.raid_hours / 0.25, group="raid",
+                        instance="Molten Core", instance_kind="raid")
+        world = U.Source("drop", "Some Mob (Tanaris)", "x", 2)
+        out = U.instance_loot([(helm, "HEAD", 20, dun, None), (ring, "FINGER_1", 5, quest, None),
+                               (cloak, "BACK", 30, raid, None), (cloak, "BACK", 30, world, None)], s)
+        self.assertEqual([(d["name"], d["kind"]) for d in out],
+                         [("Scholomance", "dungeon"), ("Molten Core", "raid")])
+        sch, mc = out
+        self.assertEqual((sch["count"], sch["quests"]), (2, 1))
+        self.assertAlmostEqual(sch["ev"], 10)              # the quest isn't a run's loot
+        q = next(x for x in sch["items"] if x["type"] == "quest")
+        self.assertEqual((q["chance"], q["quest"], q["boss"]), (None, 7, "A Quest"))
+        self.assertEqual((mc["size"], mc["items"][0]["chance"]), ("40-man", 0.25))
+        self.assertIsNone(mc["items"][0]["hours"])
+        # quests aren't in the dungeon run plan
+        self.assertFalse(U._dungeon(quest))
+        self.assertTrue(U._dungeon(dun))
+
     def test_raid_drop_is_marked_raid_and_filtered_by_default(self):
         src = self.f.find(3)[0]
         self.assertEqual(src.group, "raid")

@@ -4,6 +4,12 @@ The site shows this list under "What's new". Newest first; each version is
 `## VERSION — DATE`, then one line per change. Lines starting "Admins:" are only shown
 to the site's admins.
 
+## 1.12.0 — 2026-12-21
+- Pick any dungeon or raid and see every upgrade you can get there: open "upgrades by dungeon or raid" on the Next dungeon card. Each upgrade shows its slot, gain, chance per run and which boss drops it, and you can sort by slot or put the biggest first.
+- Raids are in the list even when your filters leave raids out, and "+ Plan" works on their loot too.
+- Quest rewards whose quest is done inside a dungeon or raid are listed there too, with a link to the quest. Their effort lines also say which dungeon or raid the quest is done in.
+- Dungeons with nothing for you are still in the picker, greyed out, so you can see they were checked.
+
 ## 1.11.0 — 2026-12-18
 - "+ Plan" on Wowhead's BiS lists, both in Evaluate → BiS list and under each slot.
 - Each slot has its own search: find any item for that slot by name (or a Wowhead link) and add it to your plan without leaving the slot.

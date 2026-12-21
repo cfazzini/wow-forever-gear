@@ -714,15 +714,24 @@ class SourceFinder:
         """("dungeon"/"raid"/"world", instance name) for where a quest's work is."""
         x = self.fdb.t("qx").get(str(q)) or []
         zone = x[6] if len(x) > 6 else None
+        targets = [obj[0] if isinstance(obj, list) else obj
+                   for obj in (x[4] if len(x) > 4 and x[4] else [])]
+        def part(place):
+            # Dire Maul's wings, Stratholme's sides, upper or lower Blackrock Spire:
+            # whichever the quest's targets are in
+            for npc in targets:
+                n = self.fdb.npc(npc)
+                if n and n[0]:
+                    return instance_part(place, n[0])
+            return place
         if isinstance(zone, int) and zone > 0 and str(zone) in self.fdb.t("dng"):
             name = self.fdb.t("dng")[str(zone)][0]
             raid = any(name == n for n, k in INSTANCES.values() if k == "raid")
-            return ("raid" if raid else "dungeon"), name
-        for obj in (x[4] if len(x) > 4 and x[4] else []):
-            npc = obj[0] if isinstance(obj, list) else obj
+            return ("raid", name) if raid else ("dungeon", part(name))
+        for npc in targets:
             kind, place = self.fdb.location(f"c{npc}")
             if kind in ("dungeon", "raid"):
-                return kind, place
+                return kind, part(place) if kind == "dungeon" else place
         return "world", None
 
     def _rep_gap(self, faction: int, need_tier: int) -> tuple[float, str | None, str]:
@@ -792,6 +801,7 @@ class SourceFinder:
                 flags.append("only during a world event")
                 hours += 24 * 7
             kind, place = self._quest_place(q)
+            inside = (place or "", kind) if kind in ("dungeon", "raid") else ("", "")
             if kind == "dungeon":
                 hours += self.s.dungeon_hours
                 groups.add("group")
@@ -841,7 +851,7 @@ class SourceFinder:
             group = next(g for g in ("raid", "pvp", "group", "solo") if g in groups)
             where = title + (f" (level {qlvl})" if qlvl else "")
             out.append(Source("quest", where, "quest reward", hours, gold=gold, group=group,
-                              flags=flags, quest=q))
+                              flags=flags, quest=q, instance=inside[0], instance_kind=inside[1]))
         return out
 
     # -- drops
@@ -1119,8 +1129,97 @@ class Candidate:
 
 def _dungeon(src: Source) -> bool:
     """A drop (or chest) in a known 5-man dungeon or UBRS: not raids."""
-    return (src.instance_kind == "dungeon" and bool(src.instance)
+    return src.type != "quest" and _inside(src) and src.instance_kind == "dungeon"
+
+
+def _inside(src: Source) -> bool:
+    """A source in a known dungeon or raid (its loot, or a quest whose work is there)."""
+    return (src.instance_kind in ("dungeon", "raid") and bool(src.instance)
             and not src.instance.startswith("instance map") and src.hours > 0)
+
+
+# players a raid is run with (Classic sizes; anything else is just "raid")
+RAID_SIZES = {"Zul'Gurub": "20-man", "Ruins of Ahn'Qiraj": "20-man", "Molten Core": "40-man",
+              "Onyxia's Lair": "40-man", "Blackwing Lair": "40-man",
+              "Temple of Ahn'Qiraj": "40-man", "Naxxramas": "40-man"}
+
+
+def all_places() -> list[tuple[str, str]]:
+    """(kind, name) of every dungeon (wings and halves as they're run) and Classic
+    raid. Forever's own raids have no spawn data yet, so their loot can't be placed."""
+    out = []
+    for name, kind in INSTANCES.values():
+        if kind == "dungeon":
+            parts = ([LBRS, UBRS] if name == "Blackrock Spire"
+                     else [p for p, _, _ in PARTS.get(name, ())] or [name])
+            out += [("dungeon", p) for p in parts]
+        elif kind == "raid":
+            out.append(("raid", name))
+    return sorted(set(out), key=lambda x: (x[0] == "raid", x[1]))
+
+
+def instance_loot(entries, s: Settings) -> list[dict]:
+    """Every dungeon and raid with upgrades in it, and all of them: its loot (with
+    the chance per run, loot shared with the group) and the quests whose work is
+    there. Dungeons first by the points a run is expected to bring, then raids."""
+    by: dict[tuple[str, str], dict[int, dict]] = {}
+    for item, slot, gain, src, cheapest in entries:
+        if not _inside(src):
+            continue
+        kind = src.instance_kind
+        d = by.setdefault((kind, src.instance), {})
+        per = s.raid_hours if kind == "raid" else s.dungeon_hours
+        quest = src.type == "quest"
+        q = None if quest else min(1.0, per / src.hours)
+        had = d.get(item.id)
+        # loot over a quest (it's what a run brings), then the better chance
+        if had and (had["q"] is not None and (q is None or had["q"] >= q)):
+            continue
+        if had and had["q"] is None and q is None:
+            continue
+        d[item.id] = {"item": item, "slot": slot, "gain": gain, "q": q, "src": src,
+                      "cheapest": cheapest}
+    out = []
+    for (kind, name), items in by.items():
+        rows = sorted(items.values(), key=lambda r: -r["gain"])
+        ev, miss_all, slots = 0.0, 1.0, {}
+        for r in rows:
+            g = _slot_group(r["slot"])
+            slots.setdefault(g, 1.0)
+            if r["q"] is None:
+                continue
+            ev += r["gain"] * r["q"] * slots[g]   # only when nothing bigger for it dropped
+            slots[g] *= 1 - r["q"]
+            miss_all *= 1 - r["q"]
+        loot = [r for r in rows if r["q"] is not None]
+        per = s.raid_hours if kind == "raid" else s.dungeon_hours
+        boss = lambda src: src.where.split(": ", 1)[1] if ": " in src.where else src.where
+        out.append({
+            "name": name, "kind": kind,
+            "size": (RAID_SIZES.get(name, "raid") if kind == "raid"
+                     else "10-man" if name == UBRS else "5-man"),
+            "ev": round(ev, 2), "per_hour": round(ev / per, 2),
+            "p_any": round(1 - miss_all, 3) if loot else 0.0,
+            "count": len(rows), "slots": len(slots), "quests": len(rows) - len(loot),
+            "best_gain": round(rows[0]["gain"], 1),
+            "items": [{
+                "item": r["item"].as_dict(), "slot": r["slot"],
+                "slot_name": G.SLOT_NAMES.get(r["slot"], r["slot"]),
+                "gain": round(r["gain"], 1), "type": r["src"].type, "detail": r["src"].detail,
+                "chance": round(r["q"], 4) if r["q"] is not None else None,
+                "runs": round(1 / r["q"], 1) if r["q"] else None,
+                "boss": r["src"].where if r["src"].type == "quest" else boss(r["src"]),
+                "quest": r["src"].quest or None,
+                "hours": None if r["src"].raid else round(r["src"].hours, 2),
+                "cheaper": ({"type": r["cheapest"].type, "where": r["cheapest"].where,
+                             "hours": round(r["cheapest"].hours, 2), "gold": r["cheapest"].gold}
+                            if r["cheapest"] and r["cheapest"].instance != name
+                            and not r["cheapest"].raid
+                            and r["cheapest"].hours < r["src"].hours else None),
+            } for r in rows],
+        })
+    out.sort(key=lambda d: (d["kind"] == "raid", -d["ev"], -d["best_gain"]))
+    return out
 
 
 def _slot_group(slot: str) -> str:
@@ -1670,9 +1769,10 @@ def find_upgrades(fdb: ForeverDB, char: Character, cache: ItemCache, market: Mar
         found = finder.find(item.id, ah.get(item.id))
         srcs = [x for x in found if _allowed(x, s)]
         gain, base, rep, note, slot = best
-        # the dungeon plan looks at every 5-man (and UBRS) drop, whatever the filters say
+        # the dungeon plan and the loot lists look at every dungeon and raid source,
+        # whatever the filters say
         for x in found:
-            if _dungeon(x):
+            if _inside(x):
                 in_dungeons.append((item, slot, gain, x, srcs[0] if srcs else None))
         if not srcs:
             continue
@@ -1720,7 +1820,9 @@ def find_upgrades(fdb: ForeverDB, char: Character, cache: ItemCache, market: Mar
         "set_held": sorted(held, key=lambda h: -h["alone"])[:12],
         "biggest": [c.as_dict(weights) for c in sorted(cands, key=lambda c: -c.gain)[:20]],
         "slots": slots,
-        "dungeons": dungeon_plan(in_dungeons, s),
+        "dungeons": dungeon_plan([e for e in in_dungeons if _dungeon(e[3])], s),
+        "instances": instance_loot(in_dungeons, s),
+        "places": [{"kind": k, "name": n} for k, n in all_places()],
         "owned_gear": _owned_rows(char, [it for it in worn_char.gear.values() if it is not None]
                                   + list(owned or []), weights),
         "pinned": _pinned_rows(fdb, char, worn_char, cache, market, finder, weights,

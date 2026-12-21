@@ -701,7 +701,7 @@ class App:
         for key in ("ranked", "biggest", "sim_ranked", "pinned", "owned_gear"):
             for c in res.get(key) or []:
                 ids.add(c["item"]["id"])
-        for d in res.get("dungeons") or []:
+        for d in (res.get("dungeons") or []) + (res.get("instances") or []):
             for c in d["items"]:
                 ids.add(c["item"]["id"])
         owned = res.get("owned") or {}
