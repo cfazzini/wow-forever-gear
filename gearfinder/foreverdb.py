@@ -153,7 +153,7 @@ INSTANCES = {
 # WoW Forever's own raids, which the server spawn tables (and so INSTANCES) don't have
 # yet. Wowhead's guides name them as item sources ("<boss> in Hyjal Summit"), and its
 # icons for that loot are raid icons (e.g. inv_cape_cloth_raidwarlockhyjalc60).
-FOREVER_RAIDS = {"Hyjal Summit"}
+FOREVER_RAIDS = {"Hyjal Summit", "The Barrow Deeps"}
 RAID_NAMES = {name for name, kind in INSTANCES.values() if kind == "raid"} | FOREVER_RAIDS
 CONTINENTS = {0: "Eastern Kingdoms", 1: "Kalimdor"}
 

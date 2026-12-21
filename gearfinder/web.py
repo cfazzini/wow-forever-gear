@@ -744,8 +744,9 @@ class App:
         out = {}
         for i in {str(i) for i in ids}:
             url = cache.get(i) or ""
-            if not url and sd is not None:
-                name = (sd.items.get(i) or {}).get("i")
+            if not url:
+                name = ((sd.items.get(i) or {}).get("i") if sd is not None else None) \
+                    or (U.tier_piece(i) or {}).get("icon")
                 if name:
                     url = f"https://render.worldofwarcraft.com/classic-us/icons/56/{name}.jpg"
             if url:

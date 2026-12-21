@@ -4,6 +4,11 @@ The site shows this list under "What's new". Newest first; each version is
 `## VERSION — DATE`, then one line per change. Lines starting "Admins:" are only shown
 to the site's admins.
 
+## 1.13.0 — 2026-12-21
+- Tier tokens count now. The tier sets you get by trading in a token (for druids, the Grovekeeper sets, such as the Grovekeeper Cowl from Onyxia's Corrupted Helm of the Warden) are scored as upgrades and listed under the boss that drops the token, with the token's drop chance.
+- Hyjal Summit and The Barrow Deeps show up in the dungeon and raid picker when they drop a token for you.
+- The leggings tokens aren't listed yet: no drop source is known for them.
+
 ## 1.12.0 — 2026-12-21
 - Pick any dungeon or raid and see every upgrade you can get there: open "upgrades by dungeon or raid" on the Next dungeon card. Each upgrade shows its slot, gain, chance per run and which boss drops it, and you can sort by slot or put the biggest first.
 - Raids are in the list even when your filters leave raids out, and "+ Plan" works on their loot too.

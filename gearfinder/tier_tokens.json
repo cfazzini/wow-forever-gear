@@ -1,0 +1,1192 @@
+{
+ "about": "WoW Forever tier tokens and what they're traded for. Made by tools/make_tier_tokens.py from WoWSims' item data and Wowhead's tooltips.",
+ "tokens": {
+  "279024": {
+   "name": "Corrupted Chestguard of the Warden",
+   "icon": "inv_chest_chain_03",
+   "slot": "CHEST",
+   "family": "Warden",
+   "classes": [
+    3,
+    8,
+    11
+   ],
+   "drops": [
+    {
+     "boss": "Valdrus Blackthorne",
+     "place": "Hyjal Summit",
+     "kind": "raid",
+     "chance": null
+    }
+   ]
+  },
+  "279025": {
+   "name": "Corrupted Chestguard of the Sentinel",
+   "icon": "inv_chest_chain_03",
+   "slot": "CHEST",
+   "family": "Sentinel",
+   "classes": [
+    2,
+    4,
+    5
+   ],
+   "drops": [
+    {
+     "boss": "Valdrus Blackthorne",
+     "place": "Hyjal Summit",
+     "kind": "raid",
+     "chance": null
+    }
+   ]
+  },
+  "279026": {
+   "name": "Corrupted Chestguard of the Harbinger",
+   "icon": "inv_chest_chain_03",
+   "slot": "CHEST",
+   "family": "Harbinger",
+   "classes": [
+    1,
+    7,
+    9
+   ],
+   "drops": [
+    {
+     "boss": "Valdrus Blackthorne",
+     "place": "Hyjal Summit",
+     "kind": "raid",
+     "chance": null
+    }
+   ]
+  },
+  "279028": {
+   "name": "Corrupted Pauldrons of the Warden",
+   "icon": "inv_shoulder_22",
+   "slot": "SHOULDER",
+   "family": "Warden",
+   "classes": [
+    3,
+    8,
+    11
+   ],
+   "drops": [
+    {
+     "boss": "Kathris",
+     "place": "Hyjal Summit",
+     "kind": "raid",
+     "chance": 0.5396
+    }
+   ]
+  },
+  "279029": {
+   "name": "Corrupted Pauldrons of the Sentinel",
+   "icon": "inv_shoulder_22",
+   "slot": "SHOULDER",
+   "family": "Sentinel",
+   "classes": [
+    2,
+    4,
+    5
+   ],
+   "drops": [
+    {
+     "boss": "Kathris",
+     "place": "Hyjal Summit",
+     "kind": "raid",
+     "chance": 0.5616
+    }
+   ]
+  },
+  "279030": {
+   "name": "Corrupted Pauldrons of the Harbinger",
+   "icon": "inv_shoulder_22",
+   "slot": "SHOULDER",
+   "family": "Harbinger",
+   "classes": [
+    1,
+    7,
+    9
+   ],
+   "drops": [
+    {
+     "boss": "Kathris",
+     "place": "Hyjal Summit",
+     "kind": "raid",
+     "chance": 0.5512
+    }
+   ]
+  },
+  "279031": {
+   "name": "Corrupted Helm of the Warden",
+   "icon": "inv_helmet_24",
+   "slot": "HEAD",
+   "family": "Warden",
+   "classes": [
+    3,
+    8,
+    11
+   ],
+   "drops": [
+    {
+     "boss": "Onyxia",
+     "place": "Onyxia's Lair",
+     "kind": "raid",
+     "chance": 0.5781
+    }
+   ]
+  },
+  "279032": {
+   "name": "Corrupted Helm of the Sentinel",
+   "icon": "inv_helmet_24",
+   "slot": "HEAD",
+   "family": "Sentinel",
+   "classes": [
+    2,
+    4,
+    5
+   ],
+   "drops": [
+    {
+     "boss": "Onyxia",
+     "place": "Onyxia's Lair",
+     "kind": "raid",
+     "chance": 0.6197
+    }
+   ]
+  },
+  "279033": {
+   "name": "Corrupted Helm of the Harbinger",
+   "icon": "inv_helmet_24",
+   "slot": "HEAD",
+   "family": "Harbinger",
+   "classes": [
+    1,
+    7,
+    9
+   ],
+   "drops": [
+    {
+     "boss": "Onyxia",
+     "place": "Onyxia's Lair",
+     "kind": "raid",
+     "chance": 0.5716
+    }
+   ]
+  },
+  "279034": {
+   "name": "Corrupted Gloves of the Warden",
+   "icon": "inv_gauntlets_27",
+   "slot": "HANDS",
+   "family": "Warden",
+   "classes": [
+    3,
+    8,
+    11
+   ],
+   "drops": [
+    {
+     "boss": "Ravus",
+     "place": "The Barrow Deeps",
+     "kind": "raid",
+     "chance": 0.319
+    }
+   ]
+  },
+  "279035": {
+   "name": "Corrupted Gloves of the Sentinel",
+   "icon": "inv_gauntlets_27",
+   "slot": "HANDS",
+   "family": "Sentinel",
+   "classes": [
+    2,
+    4,
+    5
+   ],
+   "drops": [
+    {
+     "boss": "Ravus",
+     "place": "The Barrow Deeps",
+     "kind": "raid",
+     "chance": 0.3319
+    }
+   ]
+  },
+  "279036": {
+   "name": "Corrupted Gloves of the Harbinger",
+   "icon": "inv_gauntlets_27",
+   "slot": "HANDS",
+   "family": "Harbinger",
+   "classes": [
+    1,
+    7,
+    9
+   ],
+   "drops": [
+    {
+     "boss": "Ravus",
+     "place": "The Barrow Deeps",
+     "kind": "raid",
+     "chance": 0.3491
+    }
+   ]
+  },
+  "279037": {
+   "name": "Corrupted Leggings of the Warden",
+   "icon": "inv_pants_plate_17",
+   "slot": "LEGS",
+   "family": "Warden",
+   "classes": [
+    3,
+    8,
+    11
+   ],
+   "drops": []
+  },
+  "279038": {
+   "name": "Corrupted Leggings of the Sentinel",
+   "icon": "inv_pants_plate_17",
+   "slot": "LEGS",
+   "family": "Sentinel",
+   "classes": [
+    2,
+    4,
+    5
+   ],
+   "drops": []
+  },
+  "279039": {
+   "name": "Corrupted Leggings of the Harbinger",
+   "icon": "inv_pants_plate_17",
+   "slot": "LEGS",
+   "family": "Harbinger",
+   "classes": [
+    1,
+    7,
+    9
+   ],
+   "drops": []
+  },
+  "279040": {
+   "name": "Corrupted Boots of the Warden",
+   "icon": "inv_boots_plate_04",
+   "slot": "FEET",
+   "family": "Warden",
+   "classes": [
+    3,
+    8,
+    11
+   ],
+   "drops": [
+    {
+     "boss": "Tracker Stillwind",
+     "place": "Hyjal Summit",
+     "kind": "raid",
+     "chance": 0.5556
+    }
+   ]
+  },
+  "279041": {
+   "name": "Corrupted Boots of the Sentinel",
+   "icon": "inv_boots_plate_04",
+   "slot": "FEET",
+   "family": "Sentinel",
+   "classes": [
+    2,
+    4,
+    5
+   ],
+   "drops": [
+    {
+     "boss": "Tracker Stillwind",
+     "place": "Hyjal Summit",
+     "kind": "raid",
+     "chance": 0.4963
+    }
+   ]
+  },
+  "279042": {
+   "name": "Corrupted Boots of the Harbinger",
+   "icon": "inv_boots_plate_04",
+   "slot": "FEET",
+   "family": "Harbinger",
+   "classes": [
+    1,
+    7,
+    9
+   ],
+   "drops": [
+    {
+     "boss": "Tracker Stillwind",
+     "place": "Hyjal Summit",
+     "kind": "raid",
+     "chance": 0.537
+    }
+   ]
+  }
+ },
+ "pieces": {
+  "280450": {
+   "name": "Manaflare Robes",
+   "set": "Manaflare Regalia",
+   "cls": 8,
+   "quality": 4,
+   "token": 279024,
+   "icon": "inv_chest_cloth_raidmagehyjalc60_d_01"
+  },
+  "280451": {
+   "name": "Manaflare Gloves",
+   "set": "Manaflare Regalia",
+   "cls": 8,
+   "quality": 4,
+   "token": 279034,
+   "icon": "inv_glove_cloth_raidmagehyjalc60_d_01"
+  },
+  "280452": {
+   "name": "Manaflare Boots",
+   "set": "Manaflare Regalia",
+   "cls": 8,
+   "quality": 4,
+   "token": 279040,
+   "icon": "inv_boot_cloth_raidmagehyjalc60_d_01"
+  },
+  "280453": {
+   "name": "Manaflare Pants",
+   "set": "Manaflare Regalia",
+   "cls": 8,
+   "quality": 4,
+   "token": 279037,
+   "icon": "inv_pant_cloth_raidmagehyjalc60_d_01"
+  },
+  "280454": {
+   "name": "Manaflare Mantle",
+   "set": "Manaflare Regalia",
+   "cls": 8,
+   "quality": 4,
+   "token": 279028,
+   "icon": "inv_shoulder_cloth_raidmagehyjalc60_d_01"
+  },
+  "280455": {
+   "name": "Manaflare Crown",
+   "set": "Manaflare Regalia",
+   "cls": 8,
+   "quality": 4,
+   "token": 279031,
+   "icon": "inv_helm_cloth_raidmagehyjalc60_d_01"
+  },
+  "280872": {
+   "name": "Grimstitch Pants",
+   "set": "Grimstitch Armor",
+   "cls": 4,
+   "quality": 4,
+   "token": 279038,
+   "icon": "inv_pant_leather_raidroguehyjalc60_d_01"
+  },
+  "280875": {
+   "name": "Grimstitch Gloves",
+   "set": "Grimstitch Armor",
+   "cls": 4,
+   "quality": 4,
+   "token": 279035,
+   "icon": "inv_glove_leather_raidroguehyjalc60_d_01"
+  },
+  "280876": {
+   "name": "Grimstitch Spaulders",
+   "set": "Grimstitch Armor",
+   "cls": 4,
+   "quality": 4,
+   "token": 279029,
+   "icon": "inv_shoulder_leather_raidroguehyjalc60_d_01"
+  },
+  "280877": {
+   "name": "Grimstitch Mask",
+   "set": "Grimstitch Armor",
+   "cls": 4,
+   "quality": 4,
+   "token": 279032,
+   "icon": "inv_helm_leather_raidroguehyjalc60_d_01"
+  },
+  "280878": {
+   "name": "Grimstitch Boots",
+   "set": "Grimstitch Armor",
+   "cls": 4,
+   "quality": 4,
+   "token": 279041,
+   "icon": "inv_boot_leather_raidroguehyjalc60_d_01"
+  },
+  "280879": {
+   "name": "Grimstitch Chestpiece",
+   "set": "Grimstitch Armor",
+   "cls": 4,
+   "quality": 4,
+   "token": 279025,
+   "icon": "inv_robe_leather_raidroguehyjalc60_d_01"
+  },
+  "280882": {
+   "name": "Demonheart Spaulders",
+   "set": "Demonheart Raiment",
+   "cls": 9,
+   "quality": 4,
+   "token": 279030,
+   "icon": "inv_shoulder_cloth_raidwarlockhyjalc60_d_01"
+  },
+  "280883": {
+   "name": "Demonheart Robes",
+   "set": "Demonheart Raiment",
+   "cls": 9,
+   "quality": 4,
+   "token": 279026,
+   "icon": "inv_chest_cloth_raidwarlockhyjalc60_d_01"
+  },
+  "280886": {
+   "name": "Demonheart Leggings",
+   "set": "Demonheart Raiment",
+   "cls": 9,
+   "quality": 4,
+   "token": 279039,
+   "icon": "inv_pant_cloth_raidwarlockhyjalc60_d_01"
+  },
+  "280887": {
+   "name": "Demonheart Skullcap",
+   "set": "Demonheart Raiment",
+   "cls": 9,
+   "quality": 4,
+   "token": 279033,
+   "icon": "inv_helm_cloth_raidwarlockhyjalc60_d_01"
+  },
+  "280888": {
+   "name": "Demonheart Gloves",
+   "set": "Demonheart Raiment",
+   "cls": 9,
+   "quality": 4,
+   "token": 279036,
+   "icon": "inv_glove_cloth_raidwarlockhyjalc60_d_01"
+  },
+  "280889": {
+   "name": "Demonheart Boots",
+   "set": "Demonheart Raiment",
+   "cls": 9,
+   "quality": 4,
+   "token": 279042,
+   "icon": "inv_boot_cloth_raidwarlockhyjalc60_d_01"
+  },
+  "280893": {
+   "name": "Wildstalker's Gauntlets",
+   "set": "Wildstalker Armor",
+   "cls": 3,
+   "quality": 4,
+   "token": 279034,
+   "icon": "inv_glove_mail_raidhunterhyjalc60_d_01"
+  },
+  "280894": {
+   "name": "Wildstalker's Greaves",
+   "set": "Wildstalker Armor",
+   "cls": 3,
+   "quality": 4,
+   "token": 279040,
+   "icon": "inv_boot_mail_raidhunterhyjalc60_d_01"
+  },
+  "280895": {
+   "name": "Wildstalker's Legguards",
+   "set": "Wildstalker Armor",
+   "cls": 3,
+   "quality": 4,
+   "token": 279037,
+   "icon": "inv_pant_mail_raidhunterhyjalc60_d_01"
+  },
+  "280896": {
+   "name": "Wildstalker's Breastplate",
+   "set": "Wildstalker Armor",
+   "cls": 3,
+   "quality": 4,
+   "token": 279024,
+   "icon": "inv_chest_mail_raidhunterhyjalc60_d_01"
+  },
+  "280897": {
+   "name": "Wildstalker's Spaulders",
+   "set": "Wildstalker Armor",
+   "cls": 3,
+   "quality": 4,
+   "token": 279028,
+   "icon": "inv_shoulder_l_mail_raidhunterhyjalc60_d_01"
+  },
+  "280898": {
+   "name": "Wildstalker's Helm",
+   "set": "Wildstalker Armor",
+   "cls": 3,
+   "quality": 4,
+   "token": 279031,
+   "icon": "inv_helm_mail_raidhunterhyjalc60_d_01"
+  },
+  "280899": {
+   "name": "Gauntlets of Glory",
+   "set": "Battlegear of Glory",
+   "cls": 1,
+   "quality": 4,
+   "token": 279036,
+   "icon": "inv_glove_plate_raidwarriorhyjalc60_d_01"
+  },
+  "280900": {
+   "name": "Greaves of Glory",
+   "set": "Battlegear of Glory",
+   "cls": 1,
+   "quality": 4,
+   "token": 279042,
+   "icon": "inv_boot_plate_raidwarriorhyjalc60_d_01"
+  },
+  "280901": {
+   "name": "Legplates of Glory",
+   "set": "Battlegear of Glory",
+   "cls": 1,
+   "quality": 4,
+   "token": 279039,
+   "icon": "inv_pant_plate_raidwarriorhyjalc60_d_01"
+  },
+  "280902": {
+   "name": "Breastplate of Glory",
+   "set": "Battlegear of Glory",
+   "cls": 1,
+   "quality": 4,
+   "token": 279026,
+   "icon": "inv_chest_plate_raidwarriorhyjalc60_d_01"
+  },
+  "280903": {
+   "name": "Shoulders of Glory",
+   "set": "Battlegear of Glory",
+   "cls": 1,
+   "quality": 4,
+   "token": 279030,
+   "icon": "inv_shoulder_plate_raidwarriorhyjalc60_d_01"
+  },
+  "280904": {
+   "name": "Helm of Glory",
+   "set": "Battlegear of Glory",
+   "cls": 1,
+   "quality": 4,
+   "token": 279033,
+   "icon": "inv_helm_plate_raidwarriorhyjalc60_d_01"
+  },
+  "280905": {
+   "name": "Handguards of Glory",
+   "set": "Battleplate of Glory",
+   "cls": 1,
+   "quality": 4,
+   "token": 279036,
+   "icon": "inv_glove_plate_raidwarriorhyjalc60_d_01"
+  },
+  "280906": {
+   "name": "Sabatons of Glory",
+   "set": "Battleplate of Glory",
+   "cls": 1,
+   "quality": 4,
+   "token": 279042,
+   "icon": "inv_boot_plate_raidwarriorhyjalc60_d_01"
+  },
+  "280907": {
+   "name": "Legguards of Glory",
+   "set": "Battleplate of Glory",
+   "cls": 1,
+   "quality": 4,
+   "token": 279039,
+   "icon": "inv_pant_plate_raidwarriorhyjalc60_d_01"
+  },
+  "280908": {
+   "name": "Chestguard of Glory",
+   "set": "Battleplate of Glory",
+   "cls": 1,
+   "quality": 4,
+   "token": 279026,
+   "icon": "inv_chest_plate_raidwarriorhyjalc60_d_01"
+  },
+  "280909": {
+   "name": "Pauldrons of Glory",
+   "set": "Battleplate of Glory",
+   "cls": 1,
+   "quality": 4,
+   "token": 279030,
+   "icon": "inv_shoulder_plate_raidwarriorhyjalc60_d_01"
+  },
+  "280910": {
+   "name": "Greathelm of Glory",
+   "set": "Battleplate of Glory",
+   "cls": 1,
+   "quality": 4,
+   "token": 279033,
+   "icon": "inv_helm_plate_raidwarriorhyjalc60_d_01"
+  },
+  "280912": {
+   "name": "Robes of Conviction",
+   "set": "Vestments of Conviction",
+   "cls": 5,
+   "quality": 4,
+   "token": 279025,
+   "icon": "inv_robe_cloth_raidpriesthyjalc60_d_01"
+  },
+  "280913": {
+   "name": "Handguards of Conviction",
+   "set": "Vestments of Conviction",
+   "cls": 5,
+   "quality": 4,
+   "token": 279035,
+   "icon": "inv_glove_cloth_raidpriesthyjalc60_d_01"
+  },
+  "280914": {
+   "name": "Boots of Conviction",
+   "set": "Vestments of Conviction",
+   "cls": 5,
+   "quality": 4,
+   "token": 279041,
+   "icon": "inv_boot_cloth_raidpriesthyjalc60_d_01"
+  },
+  "280915": {
+   "name": "Leggings of Conviction",
+   "set": "Vestments of Conviction",
+   "cls": 5,
+   "quality": 4,
+   "token": 279038,
+   "icon": "inv_pant_cloth_raidpriesthyjalc60_d_01"
+  },
+  "280917": {
+   "name": "Pauldrons of Conviction",
+   "set": "Vestments of Conviction",
+   "cls": 5,
+   "quality": 4,
+   "token": 279029,
+   "icon": "inv_shoulder_r_cloth_raidpriesthyjalc60_d_01"
+  },
+  "280918": {
+   "name": "Halo of Conviction",
+   "set": "Vestments of Conviction",
+   "cls": 5,
+   "quality": 4,
+   "token": 279032,
+   "icon": "inv_helm_cloth_raidpriesthyjalc60_d_01"
+  },
+  "280919": {
+   "name": "Garb of Conviction",
+   "set": "Raiments of Conviction",
+   "cls": 5,
+   "quality": 4,
+   "token": 279025,
+   "icon": "inv_robe_cloth_raidpriesthyjalc60_d_01"
+  },
+  "280920": {
+   "name": "Gloves of Conviction",
+   "set": "Raiments of Conviction",
+   "cls": 5,
+   "quality": 4,
+   "token": 279035,
+   "icon": "inv_glove_cloth_raidpriesthyjalc60_d_01"
+  },
+  "280921": {
+   "name": "Treads of Conviction",
+   "set": "Raiments of Conviction",
+   "cls": 5,
+   "quality": 4,
+   "token": 279041,
+   "icon": "inv_boot_cloth_raidpriesthyjalc60_d_01"
+  },
+  "280922": {
+   "name": "Pants of Conviction",
+   "set": "Raiments of Conviction",
+   "cls": 5,
+   "quality": 4,
+   "token": 279038,
+   "icon": "inv_pant_cloth_raidpriesthyjalc60_d_01"
+  },
+  "280923": {
+   "name": "Mantle of Conviction",
+   "set": "Raiments of Conviction",
+   "cls": 5,
+   "quality": 4,
+   "token": 279029,
+   "icon": "inv_shoulder_r_cloth_raidpriesthyjalc60_d_01"
+  },
+  "280924": {
+   "name": "Crown of Conviction",
+   "set": "Raiments of Conviction",
+   "cls": 5,
+   "quality": 4,
+   "token": 279032,
+   "icon": "inv_helm_cloth_raidpriesthyjalc60_d_01"
+  },
+  "280925": {
+   "name": "Justice Gauntlets",
+   "set": "Justice Battlegear",
+   "cls": 2,
+   "quality": 4,
+   "token": 279035,
+   "icon": "inv_glove_plate_raidpaladinhyjalc60_d_01"
+  },
+  "280926": {
+   "name": "Justice Greaves",
+   "set": "Justice Battlegear",
+   "cls": 2,
+   "quality": 4,
+   "token": 279041,
+   "icon": "inv_boot_plate_raidpaladinhyjalc60_d_01"
+  },
+  "280927": {
+   "name": "Justice Leggings",
+   "set": "Justice Battlegear",
+   "cls": 2,
+   "quality": 4,
+   "token": 279038,
+   "icon": "inv_pant_plate_raidpaladinhyjalc60_d_01"
+  },
+  "280928": {
+   "name": "Justice Breastplate",
+   "set": "Justice Battlegear",
+   "cls": 2,
+   "quality": 4,
+   "token": 279025,
+   "icon": "inv_chest_plate_raidpaladinhyjalc60_d_01"
+  },
+  "280929": {
+   "name": "Justice Spaulders",
+   "set": "Justice Battlegear",
+   "cls": 2,
+   "quality": 4,
+   "token": 279029,
+   "icon": "inv_shoulder_plate_raidpaladinhyjalc60_d_01"
+  },
+  "280930": {
+   "name": "Justice Crown",
+   "set": "Justice Battlegear",
+   "cls": 2,
+   "quality": 4,
+   "token": 279032,
+   "icon": "inv_helm_plate_raidpaladinhyjalc60_d_01"
+  },
+  "280931": {
+   "name": "Justice Gloves",
+   "set": "Justice Armor",
+   "cls": 2,
+   "quality": 4,
+   "token": 279035,
+   "icon": "inv_glove_plate_raidpaladinhyjalc60_d_01"
+  },
+  "280932": {
+   "name": "Justice Treads",
+   "set": "Justice Armor",
+   "cls": 2,
+   "quality": 4,
+   "token": 279041,
+   "icon": "inv_boot_plate_raidpaladinhyjalc60_d_01"
+  },
+  "280933": {
+   "name": "Justice Legplates",
+   "set": "Justice Armor",
+   "cls": 2,
+   "quality": 4,
+   "token": 279038,
+   "icon": "inv_pant_plate_raidpaladinhyjalc60_d_01"
+  },
+  "280934": {
+   "name": "Justice Tunic",
+   "set": "Justice Armor",
+   "cls": 2,
+   "quality": 4,
+   "token": 279025,
+   "icon": "inv_chest_plate_raidpaladinhyjalc60_d_01"
+  },
+  "280935": {
+   "name": "Justice Epaulets",
+   "set": "Justice Armor",
+   "cls": 2,
+   "quality": 4,
+   "token": 279029,
+   "icon": "inv_shoulder_plate_raidpaladinhyjalc60_d_01"
+  },
+  "280936": {
+   "name": "Justice Headpiece",
+   "set": "Justice Armor",
+   "cls": 2,
+   "quality": 4,
+   "token": 279032,
+   "icon": "inv_helm_plate_raidpaladinhyjalc60_d_01"
+  },
+  "280937": {
+   "name": "Justice Greathelm",
+   "set": "Justice Battleplate",
+   "cls": 2,
+   "quality": 4,
+   "token": 279032,
+   "icon": "inv_helm_plate_raidpaladinhyjalc60_d_01"
+  },
+  "280938": {
+   "name": "Justice Handguards",
+   "set": "Justice Battleplate",
+   "cls": 2,
+   "quality": 4,
+   "token": 279035,
+   "icon": "inv_glove_plate_raidpaladinhyjalc60_d_01"
+  },
+  "280939": {
+   "name": "Justice Sabatons",
+   "set": "Justice Battleplate",
+   "cls": 2,
+   "quality": 4,
+   "token": 279041,
+   "icon": "inv_boot_plate_raidpaladinhyjalc60_d_01"
+  },
+  "280940": {
+   "name": "Justice Legguards",
+   "set": "Justice Battleplate",
+   "cls": 2,
+   "quality": 4,
+   "token": 279038,
+   "icon": "inv_pant_plate_raidpaladinhyjalc60_d_01"
+  },
+  "280941": {
+   "name": "Justice Chestguard",
+   "set": "Justice Battleplate",
+   "cls": 2,
+   "quality": 4,
+   "token": 279025,
+   "icon": "inv_chest_plate_raidpaladinhyjalc60_d_01"
+  },
+  "280942": {
+   "name": "Justice Pauldrons",
+   "set": "Justice Battleplate",
+   "cls": 2,
+   "quality": 4,
+   "token": 279029,
+   "icon": "inv_shoulder_plate_raidpaladinhyjalc60_d_01"
+  },
+  "280944": {
+   "name": "Spiritcaller Epaulets",
+   "set": "The Spiritcaller",
+   "cls": 7,
+   "quality": 4,
+   "token": 279030,
+   "icon": "inv_shoulder_mail_raidshamanhyjalc60_d_01"
+  },
+  "280945": {
+   "name": "Spiritcaller Greaves",
+   "set": "The Spiritcaller",
+   "cls": 7,
+   "quality": 4,
+   "token": 279042,
+   "icon": "inv_boot_mail_raidshamanhyjalc60_d_01"
+  },
+  "280947": {
+   "name": "Spiritcaller Pants",
+   "set": "The Spiritcaller",
+   "cls": 7,
+   "quality": 4,
+   "token": 279039,
+   "icon": "inv_pant_mail_raidshamanhyjalc60_d_01"
+  },
+  "280949": {
+   "name": "Spiritcaller Gauntlets",
+   "set": "The Spiritcaller",
+   "cls": 7,
+   "quality": 4,
+   "token": 279036,
+   "icon": "inv_glove_mail_raidshamanhyjalc60_d_01"
+  },
+  "280950": {
+   "name": "Spiritcaller Breastplate",
+   "set": "The Spiritcaller",
+   "cls": 7,
+   "quality": 4,
+   "token": 279026,
+   "icon": "inv_chest_mail_raidshamanhyjalc60_d_01"
+  },
+  "280951": {
+   "name": "Spiritcaller Helmet",
+   "set": "The Spiritcaller",
+   "cls": 7,
+   "quality": 4,
+   "token": 279033,
+   "icon": "inv_helm_mail_raidshamanhyjalc60_d_01"
+  },
+  "280952": {
+   "name": "Spiritcaller Grips",
+   "set": "The Spiritcaller's Rage",
+   "cls": 7,
+   "quality": 4,
+   "token": 279036,
+   "icon": "inv_glove_mail_raidshamanhyjalc60_d_01"
+  },
+  "280953": {
+   "name": "Spiritcaller Treads",
+   "set": "The Spiritcaller's Rage",
+   "cls": 7,
+   "quality": 4,
+   "token": 279042,
+   "icon": "inv_boot_mail_raidshamanhyjalc60_d_01"
+  },
+  "280954": {
+   "name": "Spiritcaller Leggings",
+   "set": "The Spiritcaller's Rage",
+   "cls": 7,
+   "quality": 4,
+   "token": 279039,
+   "icon": "inv_pant_mail_raidshamanhyjalc60_d_01"
+  },
+  "280955": {
+   "name": "Spiritcaller Armor",
+   "set": "The Spiritcaller's Rage",
+   "cls": 7,
+   "quality": 4,
+   "token": 279026,
+   "icon": "inv_chest_mail_raidshamanhyjalc60_d_01"
+  },
+  "280956": {
+   "name": "Spiritcaller Spaulders",
+   "set": "The Spiritcaller's Rage",
+   "cls": 7,
+   "quality": 4,
+   "token": 279030,
+   "icon": "inv_shoulder_mail_raidshamanhyjalc60_d_01"
+  },
+  "280957": {
+   "name": "Spiritcaller Crown",
+   "set": "The Spiritcaller's Rage",
+   "cls": 7,
+   "quality": 4,
+   "token": 279033,
+   "icon": "inv_helm_mail_raidshamanhyjalc60_d_01"
+  },
+  "280958": {
+   "name": "Spiritcaller Gloves",
+   "set": "The Spiritcaller's Storm",
+   "cls": 7,
+   "quality": 4,
+   "token": 279036,
+   "icon": "inv_glove_mail_raidshamanhyjalc60_d_01"
+  },
+  "280959": {
+   "name": "Spiritcaller Boots",
+   "set": "The Spiritcaller's Storm",
+   "cls": 7,
+   "quality": 4,
+   "token": 279042,
+   "icon": "inv_boot_mail_raidshamanhyjalc60_d_01"
+  },
+  "280960": {
+   "name": "Spiritcaller Kilt",
+   "set": "The Spiritcaller's Storm",
+   "cls": 7,
+   "quality": 4,
+   "token": 279039,
+   "icon": "inv_pant_mail_raidshamanhyjalc60_d_01"
+  },
+  "280961": {
+   "name": "Spiritcaller Embrace",
+   "set": "The Spiritcaller's Storm",
+   "cls": 7,
+   "quality": 4,
+   "token": 279026,
+   "icon": "inv_chest_mail_raidshamanhyjalc60_d_01"
+  },
+  "280962": {
+   "name": "Spiritcaller Mantle",
+   "set": "The Spiritcaller's Storm",
+   "cls": 7,
+   "quality": 4,
+   "token": 279030,
+   "icon": "inv_shoulder_mail_raidshamanhyjalc60_d_01"
+  },
+  "280963": {
+   "name": "Spiritcaller Headdress",
+   "set": "The Spiritcaller's Storm",
+   "cls": 7,
+   "quality": 4,
+   "token": 279033,
+   "icon": "inv_helm_mail_raidshamanhyjalc60_d_01"
+  },
+  "280965": {
+   "name": "Grovekeeper Handguards",
+   "set": "Grovekeeper Raiment",
+   "cls": 11,
+   "quality": 4,
+   "token": 279034,
+   "icon": "inv_glove_leather_raiddruidhyjalc60_d_01"
+  },
+  "280967": {
+   "name": "Grovekeeper Boots",
+   "set": "Grovekeeper Raiment",
+   "cls": 11,
+   "quality": 4,
+   "token": 279040,
+   "icon": "inv_boot_leather_raiddruidhyjalc60_d_01"
+  },
+  "280971": {
+   "name": "Grovekeeper Legguards",
+   "set": "Grovekeeper Raiment",
+   "cls": 11,
+   "quality": 4,
+   "token": 279037,
+   "icon": "inv_pant_leather_raiddruidhyjalc60_d_01"
+  },
+  "280974": {
+   "name": "Grovekeeper Chestguard",
+   "set": "Grovekeeper Raiment",
+   "cls": 11,
+   "quality": 4,
+   "token": 279024,
+   "icon": "inv_robe_leather_raiddruidhyjalc60_d_01"
+  },
+  "280976": {
+   "name": "Grovekeeper Pauldrons",
+   "set": "Grovekeeper Raiment",
+   "cls": 11,
+   "quality": 4,
+   "token": 279028,
+   "icon": "inv_shoulder_leather_raiddruidhyjalc60_d_01"
+  },
+  "280977": {
+   "name": "Grovekeeper Cover",
+   "set": "Grovekeeper Raiment",
+   "cls": 11,
+   "quality": 4,
+   "token": 279031,
+   "icon": "inv_helm_leather_raiddruidhyjalc60_d_01"
+  },
+  "280986": {
+   "name": "Grovekeeper Headdress",
+   "set": "Grovekeeper Rage",
+   "cls": 11,
+   "quality": 4,
+   "token": 279031,
+   "icon": "inv_helm_leather_raiddruidhyjalc60_d_01"
+  },
+  "280987": {
+   "name": "Grovekeeper Spaulders",
+   "set": "Grovekeeper Rage",
+   "cls": 11,
+   "quality": 4,
+   "token": 279028,
+   "icon": "inv_shoulder_leather_raiddruidhyjalc60_d_01"
+  },
+  "280988": {
+   "name": "Grovekeeper Armor",
+   "set": "Grovekeeper Rage",
+   "cls": 11,
+   "quality": 4,
+   "token": 279024,
+   "icon": "inv_robe_leather_raiddruidhyjalc60_d_01"
+  },
+  "280989": {
+   "name": "Grovekeeper Leggings",
+   "set": "Grovekeeper Rage",
+   "cls": 11,
+   "quality": 4,
+   "token": 279037,
+   "icon": "inv_pant_leather_raiddruidhyjalc60_d_01"
+  },
+  "280990": {
+   "name": "Grovekeeper Treads",
+   "set": "Grovekeeper Rage",
+   "cls": 11,
+   "quality": 4,
+   "token": 279040,
+   "icon": "inv_boot_leather_raiddruidhyjalc60_d_01"
+  },
+  "280991": {
+   "name": "Grovekeeper Gauntlets",
+   "set": "Grovekeeper Rage",
+   "cls": 11,
+   "quality": 4,
+   "token": 279034,
+   "icon": "inv_glove_leather_raiddruidhyjalc60_d_01"
+  },
+  "280992": {
+   "name": "Grovekeeper Antlers",
+   "set": "Grovekeeper Ferocity",
+   "cls": 11,
+   "quality": 4,
+   "token": 279031,
+   "icon": "inv_helm_leather_raiddruidhyjalc60_d_01"
+  },
+  "280993": {
+   "name": "Grovekeeper Mantle",
+   "set": "Grovekeeper Ferocity",
+   "cls": 11,
+   "quality": 4,
+   "token": 279028,
+   "icon": "inv_shoulder_leather_raiddruidhyjalc60_d_01"
+  },
+  "280994": {
+   "name": "Grovekeeper Leathers",
+   "set": "Grovekeeper Ferocity",
+   "cls": 11,
+   "quality": 4,
+   "token": 279024,
+   "icon": "inv_robe_leather_raiddruidhyjalc60_d_01"
+  },
+  "280995": {
+   "name": "Grovekeeper Kilt",
+   "set": "Grovekeeper Ferocity",
+   "cls": 11,
+   "quality": 4,
+   "token": 279037,
+   "icon": "inv_pant_leather_raiddruidhyjalc60_d_01"
+  },
+  "280996": {
+   "name": "Grovekeeper Sandals",
+   "set": "Grovekeeper Ferocity",
+   "cls": 11,
+   "quality": 4,
+   "token": 279040,
+   "icon": "inv_boot_leather_raiddruidhyjalc60_d_01"
+  },
+  "280997": {
+   "name": "Grovekeeper Mitts",
+   "set": "Grovekeeper Ferocity",
+   "cls": 11,
+   "quality": 4,
+   "token": 279034,
+   "icon": "inv_glove_leather_raiddruidhyjalc60_d_01"
+  },
+  "280998": {
+   "name": "Grovekeeper Cowl",
+   "set": "Grovekeeper Eclipse",
+   "cls": 11,
+   "quality": 4,
+   "token": 279031,
+   "icon": "inv_helm_leather_raiddruidhyjalc60_d_01"
+  },
+  "280999": {
+   "name": "Grovekeeper Shoulderpads",
+   "set": "Grovekeeper Eclipse",
+   "cls": 11,
+   "quality": 4,
+   "token": 279028,
+   "icon": "inv_shoulder_leather_raiddruidhyjalc60_d_01"
+  },
+  "281000": {
+   "name": "Grovekeeper Vest",
+   "set": "Grovekeeper Eclipse",
+   "cls": 11,
+   "quality": 4,
+   "token": 279024,
+   "icon": "inv_robe_leather_raiddruidhyjalc60_d_01"
+  },
+  "281001": {
+   "name": "Grovekeeper Trousers",
+   "set": "Grovekeeper Eclipse",
+   "cls": 11,
+   "quality": 4,
+   "token": 279037,
+   "icon": "inv_pant_leather_raiddruidhyjalc60_d_01"
+  },
+  "281002": {
+   "name": "Grovekeeper Stompers",
+   "set": "Grovekeeper Eclipse",
+   "cls": 11,
+   "quality": 4,
+   "token": 279040,
+   "icon": "inv_boot_leather_raiddruidhyjalc60_d_01"
+  },
+  "281003": {
+   "name": "Grovekeeper Grips",
+   "set": "Grovekeeper Eclipse",
+   "cls": 11,
+   "quality": 4,
+   "token": 279034,
+   "icon": "inv_glove_leather_raiddruidhyjalc60_d_01"
+  }
+ }
+}

@@ -422,6 +422,36 @@ def forever_stats(item: G.Item) -> G.Item:
     return item
 
 
+# WoW Forever's tier tokens ("Corrupted Helm of the Warden") and the set pieces each
+# is traded for: neither ForeverDB nor Blizzard's item API has the link. Made by
+# tools/make_tier_tokens.py from WoWSims' item data and Wowhead's tooltips.
+_TIER: dict | None = None
+
+
+def tier() -> dict:
+    global _TIER
+    if _TIER is None:
+        try:
+            _TIER = json.loads((Path(__file__).parent / "tier_tokens.json").read_text("utf-8"))
+        except (OSError, ValueError):
+            _TIER = {}
+        _TIER.setdefault("tokens", {})
+        _TIER.setdefault("pieces", {})
+    return _TIER
+
+
+def _token_rate() -> float:
+    """The average drop rate of the tokens whose rate is known."""
+    known = [h["chance"] for t in tier()["tokens"].values() for h in t.get("drops") or []
+             if h.get("chance")]
+    return sum(known) / len(known) if known else 0.5
+
+
+def tier_piece(iid) -> dict | None:
+    """The tier piece's entry (set, class, token, quality, icon), if a token buys it."""
+    return tier()["pieces"].get(str(iid))
+
+
 def item_from(fdb: "ForeverDB", iid: int, d: dict | None) -> G.Item | None:
     """The item from Blizzard's data (d, as ItemCache keeps it). Many of Forever's own
     items aren't in Blizzard's item API (it answers 404): those are built from
@@ -434,7 +464,8 @@ def item_from(fdb: "ForeverDB", iid: int, d: dict | None) -> G.Item | None:
         return None
     row = list(fdb.item(iid) or []) + [None] * 7
     name = row[0] or (SIM_NAME(iid) if SIM_NAME is not None else None) or f"Item {iid}"
-    return G.Item(id=iid, name=name, quality=QUALITY.get(row[1], ""),
+    quality = row[1] if row[1] is not None else (tier_piece(iid) or {}).get("quality")
+    return G.Item(id=iid, name=name, quality=QUALITY.get(quality, ""),
                   kind=G.INV.get(row[6], ""), level=row[3] or 0, req_level=row[2] or 0,
                   item_class=row[4] if row[4] is not None else -1,
                   subclass=row[5] if row[5] is not None else -1, stats=dict(st))
@@ -608,6 +639,7 @@ class SourceFinder:
         out += self._quests(item_id, depth)
         out += self._drops(item_id)
         out += self._objects(item_id)
+        out += self._tier_tokens(item_id)
         if depth == 0:
             out += self._crafts(item_id, bop)
             out += self._containers(item_id)
@@ -966,6 +998,38 @@ class SourceFinder:
                               instance_kind="raid" if kind == "raid" else "dungeon"))
         return out
 
+    def _tier_tokens(self, item_id: int) -> list[Source]:
+        """A tier piece: the token that drops for it, traded in for the piece."""
+        piece = tier_piece(item_id)
+        tok = tier()["tokens"].get(str((piece or {}).get("token")))
+        if (not tok or piece.get("cls") != self.char.cls_id
+                or self.char.cls_id not in (tok.get("classes") or [])):
+            return []
+        name = tok["name"]
+        trade = f"tier token: trade in {name} for it (or another set's {tok['slot'].lower()} piece)"
+        # Forever's own drop data first, then Wowhead's (it knows Forever's new raids)
+        out = [x for x in self._drops(piece["token"]) if x.instance]
+        if not out:
+            for h in tok.get("drops") or []:
+                p = h.get("chance") or 0.0
+                flags = []
+                if not p:
+                    # no rate seen yet: about what the other tokens drop at
+                    p = _token_rate()
+                    flags.append(f"drop rate unknown (assumed {_pct(p)}, like the other tokens)")
+                raid = h.get("kind") == "raid"
+                per, share = ((self.s.raid_hours, self.s.raid_share) if raid
+                              else (self.s.dungeon_hours, self.s.dungeon_share))
+                out.append(Source("drop", f"{h['place']}: {h['boss']}", f"{_pct(p)} per run",
+                                  per * share / p, group="raid" if raid else "group",
+                                  flags=flags, instance=h["place"],
+                                  instance_kind="raid" if raid else "dungeon"))
+        for x in out:
+            x.where = f"{x.where} (token: {name})"
+            x.detail = f"{x.detail} for {name}"
+            x.flags = [trade, "the token binds on pickup"] + x.flags
+        return out
+
     def _objects(self, item_id: int) -> list[Source]:
         out = []
         for row in self.fdb.t("odrop").get(str(item_id)) or []:
@@ -1289,6 +1353,11 @@ def usable(fdb: ForeverDB, char: Character, iid: int, min_quality: int = 2) -> b
     if not row or len(row) < 7:
         return False
     name, quality, req, ilvl, icls, sub, inv = row[:7]
+    piece = tier_piece(iid)
+    if piece:
+        if piece.get("cls") != char.cls_id:
+            return False
+        quality = quality if quality is not None else piece.get("quality")
     if (quality or 0) < min_quality or (req or 0) > char.level or inv not in G.INV:
         return False
     if not G.can_use(char.cls_id, icls, sub):
@@ -1316,6 +1385,8 @@ def candidate_ids(fdb: ForeverDB, char: Character, listed: set[int], margin: int
     for t in ("drop", "odrop", "idrop", "rew", "vend", "rmade"):
         has_source.update(int(k) for k in fdb.t(t))
     has_source |= listed
+    pieces = tier()["pieces"]
+    has_source |= {int(k) for k, p in pieces.items() if p.get("cls") == char.cls_id}
     # the other pieces of sets you're wearing: worth a look whatever their item level
     set_pieces = {i for it in char.gear.values() if it is not None for i in it.set_items}
     out = []
@@ -1325,6 +1396,11 @@ def candidate_ids(fdb: ForeverDB, char: Character, listed: set[int], margin: int
         if iid not in has_source or fdb.never_implemented(iid) or len(row) < 7:
             continue
         name, quality, req, ilvl, icls, sub, inv = row[:7]
+        piece = pieces.get(k)
+        if piece:
+            if piece.get("cls") != char.cls_id:
+                continue
+            quality = quality if quality is not None else piece.get("quality")
         if (quality or 0) < 2 or (req or 0) > char.level or inv not in G.INV:
             continue
         if not G.can_use(char.cls_id, icls, sub):
@@ -1344,7 +1420,8 @@ def candidate_ids(fdb: ForeverDB, char: Character, listed: set[int], margin: int
         floor = min((cur_ilvl.get(s, 0) for s in slots), default=0)
         if G.INV[inv] == "TWO_HAND":
             floor = min(cur_ilvl.get("MAIN_HAND", 0), floor)
-        if (ilvl or 0) < floor - margin and iid not in set_pieces:
+        # (a tier piece's item level isn't in the data: always worth a look)
+        if (ilvl or 0) < floor - margin and iid not in set_pieces and not piece:
             continue
         out.append(iid)
     return out

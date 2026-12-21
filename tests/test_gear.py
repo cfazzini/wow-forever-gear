@@ -497,3 +497,56 @@ class ItemWithoutBlizzardTest(unittest.TestCase):
             self.assertEqual(U.item_from(fdb, 272411, {"_error": 404}).name, "Starsong Circlet")
         finally:
             U.SIM_NAME = old
+
+
+class TierTokenTest(unittest.TestCase):
+    """Tier pieces come from the token that's traded in for them (tier_tokens.json)."""
+
+    def setUp(self):
+        row = lambda name, inv, cls=4, sub=2: [name, None, 60, None, cls, sub, inv, 0, None]
+        self.fdb = ForeverDB({
+            "item": {"280977": row("Grovekeeper Cover", 1),          # druid, Warden helm
+                     "280976": row("Grovekeeper Pauldrons", 3),       # Warden pauldrons
+                     "280971": row("Grovekeeper Legguards", 7),       # leggings: no drop known
+                     "279031": row("Corrupted Helm of the Warden", 0, 15, 0),
+                     "279028": row("Corrupted Pauldrons of the Warden", 0, 15, 0)},
+            "drop": {"279031": [[10184, 10000]], "279028": [[250077, 0]]},
+            "npc": {"10184": ["Onyxia", None, 63, 63, 3], "250077": [None, None, None, None, None]},
+            "loc": {"c10184": ["map", 249]},
+        })
+        self.char = character()
+        self.s = U.Settings()
+        self.f = U.SourceFinder(self.fdb, self.char, U.Market(), self.s)
+
+    def test_the_bundled_file_links_tokens_and_pieces(self):
+        t = U.tier()
+        self.assertEqual(t["pieces"]["280977"]["token"], 279031)
+        self.assertEqual(t["tokens"]["279031"]["classes"], [3, 8, 11])
+        # every piece's token is in the file, and is for the piece's class
+        for pid, p in t["pieces"].items():
+            self.assertIn(p["cls"], t["tokens"][str(p["token"])]["classes"], pid)
+
+    def test_onyxia_token_from_forever_data(self):
+        src, = self.f.find(280977)
+        self.assertEqual((src.instance, src.instance_kind, src.group), ("Onyxia's Lair", "raid", "raid"))
+        self.assertIn("Corrupted Helm of the Warden", src.where)
+        self.assertTrue(any(x.startswith("tier token") for x in src.flags))
+
+    def test_forever_raid_token_from_wowhead(self):
+        # ForeverDB has only an unnamed NPC for it: Wowhead's boss and rate are used
+        src, = self.f.find(280976)
+        self.assertEqual(src.instance, "Hyjal Summit")
+        self.assertIn("Kathris", src.where)
+        self.assertAlmostEqual(src.hours, self.s.raid_hours * self.s.raid_share / 0.5396, places=2)
+
+    def test_no_known_drop_no_source(self):
+        self.assertEqual(self.f.find(280971), [])
+
+    def test_other_classes_never_see_it(self):
+        mage = character()
+        mage.cls_id = 8
+        self.assertEqual(U.SourceFinder(self.fdb, mage, U.Market(), self.s).find(280977), [])
+        self.assertFalse(U.usable(self.fdb, mage, 280977))
+        self.assertTrue(U.usable(self.fdb, self.char, 280977))
+        self.assertIn(280977, U.candidate_ids(self.fdb, self.char, set(), 5))
+        self.assertNotIn(280977, U.candidate_ids(self.fdb, mage, set(), 5))
