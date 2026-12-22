@@ -4,6 +4,9 @@ The site shows this list under "What's new". Newest first; each version is
 `## VERSION — DATE`, then one line per change. Lines starting "Admins:" are only shown
 to the site's admins.
 
+## 1.17.1 — 2026-12-22
+- Fixed: the addon counted 0 Tarnished Undermine Reals, because WoW Forever keeps them in the Currency tab, not the bags. The addon (version 1.2.1) now reads the Currency tab. Reinstall it, then /reload.
+
 ## 1.17.0 — 2026-12-22
 - Equipment sets: the Gear Finder Sync addon (version 1.2.0) now records the sets you saved in the game's Equipment Manager. Reinstall the addon, then /reload.
 - Each set is a view on the gear sheet, next to Wearing and Best, with its points (set bonuses included) and "Sim this gear".

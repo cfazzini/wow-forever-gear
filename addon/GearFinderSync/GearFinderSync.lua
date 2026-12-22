@@ -23,9 +23,42 @@ local EQUIP = {
 
 local bankOpen = false
 
--- currencies that are items, counted in the bags (always) and the bank (when it's open)
+-- currencies: counted in the Currency tab, and as items in the bags (always) and the
+-- bank (when it's open)
 local CURRENCY = { [226404] = "Tarnished Undermine Real" }
 local Count = (C_Item and C_Item.GetItemCount) or GetItemCount
+
+-- WoW Forever keeps Reals in the Currency tab rather than the bags: find it there by
+-- name (remembering its currency id, which also works while its header is collapsed)
+local CI = C_CurrencyInfo
+local function currencyCount(name)
+  GearFinderSyncDB = GearFinderSyncDB or {}
+  local ids = GearFinderSyncDB.currencyIds or {}
+  GearFinderSyncDB.currencyIds = ids
+  if ids[name] and CI and CI.GetCurrencyInfo then
+    local info = CI.GetCurrencyInfo(ids[name])
+    if info and info.name == name then return info.quantity or 0 end
+  end
+  local size = (CI and CI.GetCurrencyListSize and CI.GetCurrencyListSize())
+               or (GetCurrencyListSize and GetCurrencyListSize()) or 0
+  for i = 1, size do
+    local nm, qty
+    if CI and CI.GetCurrencyListInfo then
+      local info = CI.GetCurrencyListInfo(i)
+      if info then nm, qty = info.name, info.quantity end
+    elseif GetCurrencyListInfo then
+      local n, _, _, _, _, count = GetCurrencyListInfo(i)
+      nm, qty = n, count
+    end
+    if nm == name then
+      local link = CI and CI.GetCurrencyListLink and CI.GetCurrencyListLink(i)
+      local id = link and tonumber(link:match("currency:(%d+)"))
+      if id then ids[name] = id end
+      return qty or 0
+    end
+  end
+  return nil
+end
 
 local function entry(link)
   -- "item:id:enchant:...:bonusIds" plus the name, which carries any "of the Owl" suffix
@@ -140,10 +173,12 @@ local function update()
   end
   c.sets = sets(c)
   c.currency = c.currency or {}
-  for id in pairs(CURRENCY) do
+  for id, name in pairs(CURRENCY) do
     local e = c.currency[id] or {}
     local bags = Count(id) or 0
-    e.bags = bags
+    local cur = currencyCount(name)
+    -- right after a login the Currency tab may not be filled in yet: keep the last count
+    if cur ~= nil or bags > 0 or e.bags == nil then e.bags = bags + (cur or 0) end
     if bankOpen then e.bank = math.max(0, (Count(id, true) or 0) - bags) end
     c.currency[id] = e
   end
@@ -164,6 +199,7 @@ f:RegisterEvent("BANKFRAME_CLOSED")
 f:RegisterEvent("PLAYERBANKSLOTS_CHANGED")
 f:RegisterEvent("PLAYER_LOGOUT")
 f:RegisterEvent("EQUIPMENT_SETS_CHANGED")
+f:RegisterEvent("CURRENCY_DISPLAY_UPDATE")
 f:SetScript("OnEvent", function(_, event)
   if event == "BANKFRAME_OPENED" then
     bankOpen = true

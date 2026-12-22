@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Gear Finder Sync
 ## Notes: Remembers the gear you wear, carry and keep in the bank, your equipment sets and your Tarnished Undermine Reals, for the Gear Upgrade Finder.
-## Version: 1.2.0
+## Version: 1.2.1
 ## SavedVariables: GearFinderSyncDB
 
 GearFinderSync.lua
