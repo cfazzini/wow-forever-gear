@@ -1,5 +1,6 @@
 # Gear Finder for Dockge: paste this as a new stack's compose file, fill in the
-# environment values in Dockge's .env editor, then Deploy. "Update" pulls a new image.
+# environment values in Dockge's .env editor, then Deploy. New builds are installed
+# by the watchtower service within ~5 minutes; Dockge's "Update" does it at once.
 #
 # Image built by .github/workflows/docker-image.yml from github.com/cfazzini/wow-forever-gear.
 # The image is public: no GitHub login is needed to pull it.
@@ -32,6 +33,25 @@ services:
         limits:
           cpus: "2"
           memory: 1g
+    labels:
+      # updated by the watchtower service below when a new image is built
+      com.centurylinklabs.watchtower.enable: "true"
+
+  # Auto-update: checks the image registry every 5 minutes and, when a new Gear Finder
+  # build is out, pulls it and restarts the gearfinder container with the same settings
+  # (what Dockge's Update does). Only containers labelled above are touched. It needs
+  # the Docker socket to do that. Remove this service to update by hand instead.
+  # Maintained fork of containrrr/watchtower (archived): github.com/nicholas-fedor/watchtower
+  watchtower:
+    image: nickfedor/watchtower:1.25.1
+    container_name: gearfinder-watchtower
+    restart: unless-stopped
+    environment:
+      WATCHTOWER_LABEL_ENABLE: "true"     # only containers with the label above
+      WATCHTOWER_POLL_INTERVAL: "300"     # seconds between checks
+      WATCHTOWER_CLEANUP: "true"          # delete the old image after updating
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
 
 volumes:
   gearfinder-data:

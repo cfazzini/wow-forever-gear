@@ -104,8 +104,11 @@ publishes it as `ghcr.io/cfazzini/wow-forever-gear:latest` (amd64 and arm64). In
 make a new stack and paste `deploy/dockge/compose.yaml` as its compose file. Fill in `BLIZZARD_CLIENT_ID`, `BLIZZARD_CLIENT_SECRET`,
 `BLIZZARD_REGION` and `GEARFINDER_PUBLIC_URL` in Dockge's .env editor, then Deploy. Run the
 `data` and `invite` commands above with `docker exec gearfinder python -m gearfinder ...`.
-To update, push to GitHub, wait for the workflow, then press Update in Dockge. The image
-is public, so the server needs no GitHub login to pull it.
+To update, push to GitHub and wait for the workflow: the stack's `watchtower` service
+(a maintained Watchtower fork) checks every 5 minutes and installs the new image, touching
+only the gearfinder container. Press Update in Dockge to install it at once, or remove the
+`watchtower` service to update only by hand. The image is public, so the server needs no
+GitHub login to pull it.
 
 `docker logs -f gearfinder` (or the stack's log in Dockge) shows each request with who made it,
 the visitor's address (from Cloudflare's header), how long it took and why it failed, plus
