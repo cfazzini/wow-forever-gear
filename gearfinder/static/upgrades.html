@@ -145,6 +145,9 @@
         background: #183a1f; color: var(--good); border: 1px solid #2f6a3a; border-radius: 99px; padding: 2px 4px; }
   .ds.fake { opacity: .35; cursor: default; }
   .ds.changed { box-shadow: 0 0 0 2px var(--accent), 0 0 10px rgba(224,180,76,.5); }
+  .cost { color: #e6cc80; font-weight: 600; }
+  .ds.changed.planned { box-shadow: 0 0 0 2px #5aa9ff, 0 0 10px rgba(90,169,255,.5); }
+  .sheet-key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: -1px; margin: 0 3px 0 6px; }
   .ds.sel { outline: 2px solid #fff; outline-offset: 2px; }
   .ds:hover:not(.fake) { filter: brightness(1.2); }
   .doll .mid { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: 8px;
@@ -896,11 +899,10 @@ document.addEventListener("click", (e) => {
   setHidden(+b.dataset.hide, b.dataset.name, !b.dataset.unhide);
 }, true);
 
-// after the plan changes: buttons, the plan bar and the gear sheet's "With plan" view
+// after the plan changes: buttons, the plan bar and the gear sheet's "Best" view
 function renderPlanBits() {
   document.querySelectorAll(".planbtn[data-plan]").forEach((b) => { b.outerHTML = planBtn(+b.dataset.plan, b.dataset.name); });
   planBar();
-  if (state.sheet === "plan" && !planRows().length) state.sheet = "worn";
   renderSheet();
 }
 // the enchant planner's picks for this character and spec, with cost and effort when
@@ -979,7 +981,7 @@ function planBar() {
           <button class="link small" id="planEnchEdit">edit</button>` : ""}</div>
       <span class="grow"></span>
       <span class="small muted">${hrs > 0 || nRaid ? `~${hours(hrs).replace("~", "")} effort` : "no effort (all yours)"}${nRaid ? ` + ${nRaid} raid drop${nRaid > 1 ? "s" : ""}` : ""}${enGold ? ` · ~${gold(enGold)} for enchants` : ""}${enKnown ? "" : " (open Enchants for their cost)"}${rows.length ? ` · ${pts >= 0 ? "+" : ""}${+pts.toFixed(1)} pts (added up)` : ""}</span>
-      <button class="link small" id="planSheet">${state.sheet === "plan" ? "hide on sheet" : "show on sheet"}</button>
+      <button class="link small" id="planSheet">${currentView().id === "best" ? "hide on sheet" : "show on sheet"}</button>
       ${rows.length ? `<button class="link small" id="planClear">clear</button>` : ""}
       ${canSim() ? `<button class="primary runbtn" id="planSim">${r ? "Sim again" : "Sim this plan"}</button>` : ""}</div>
     ${clash.length ? `<div class="small" style="color:var(--warn);margin-top:6px">Same slot twice: ${clash.map(esc).join("; ")}</div>` : ""}
@@ -1004,7 +1006,7 @@ function planBar() {
   if ($("planClear")) $("planClear").onclick = () => { setPlan([]); renderPlanBits(); };
   if ($("planEnch")) $("planEnch").onchange = (e) => { state.planEnch = e.target.checked; save(); planResult = null; planBar(); };
   if ($("planEnchEdit")) $("planEnchEdit").onclick = () => { state.mode = "eval"; state.evalTab = "enchants"; save(); render(); };
-  $("planSheet").onclick = () => { state.sheet = state.sheet === "plan" ? "worn" : "plan"; save(); renderSheet(); planBar(); };
+  $("planSheet").onclick = () => { state.sheet = currentView().id === "best" ? "worn" : "best"; save(); renderSheet(); planBar(); };
   if ($("planSim")) $("planSim").onclick = runPlan;
   if ($("planDropGone")) $("planDropGone").onclick = () => {
     const keep = planResult;              // what was simmed didn't include them
@@ -1148,7 +1150,8 @@ function howLine(s) {
   // "Blackwing Lair: Nefarian" under a "Raid: Blackwing Lair" tag only needs the boss
   const where = s.instance && s.where.startsWith(s.instance + ": ") ? s.where.slice(s.instance.length + 2) : s.where;
   const q = s.quest ? ` <a class="wh" href="https://www.wowhead.com/forever/quest=${encodeURIComponent(s.quest)}" target="_blank" rel="noopener noreferrer" title="Open the quest on Wowhead">quest ↗</a>` : "";
-  return `${tag(s.group)}${esc(s.type)} · ${instanceTag(s)}${esc(where)}${q}`;
+  const cost = s.cost ? ` · <span class="cost" title="${esc(s.detail)}">${esc(s.cost)}</span>` : "";
+  return `${tag(s.group)}${esc(s.type)} · ${instanceTag(s)}${esc(where)}${q}${cost}`;
 }
 
 function upRow(c, i, opts = {}) {
@@ -1521,16 +1524,20 @@ const KIND_NAMES = {ONE_HAND: "One-Hand", TWO_HAND: "Two-Hand", MAIN_HAND_ONLY: 
   TRINKET: "Trinket", HEAD: "Head", NECK: "Neck", SHOULDER: "Shoulder", BACK: "Back",
   CHEST: "Chest", WRIST: "Wrist", HANDS: "Hands", WAIST: "Waist", LEGS: "Legs", FEET: "Feet"};
 
+// two views: what you wear, and the best you can have: the best set from what you own
+// (the sim's pick when it has run, else by points) with the items on your plan put on
 function sheetViews() {
-  const v = [{id: "worn", label: "Wearing", gear: data.worn || {}}];
-  const best = {};
-  for (const s of data.slots) if (s.current) best[s.slot] = s.current;
-  if ((data.owned.swaps || []).length) v.push({id: "best", label: "Best owned", gear: best});
-  if (data.owned.sim && data.owned.sim.gear) v.push({id: "sim", label: "Best in sim", gear: data.owned.sim.gear});
-  if (planRows().length) v.push({id: "plan", label: "With plan", gear: planGear(data.owned.sim && data.owned.sim.gear ? data.owned.sim.gear : best)});
+  const worn = data.worn || {};
+  const v = [{id: "worn", label: "Wearing", gear: worn}];
+  let owned = {};
+  if (data.owned.sim && data.owned.sim.gear) owned = data.owned.sim.gear;
+  else for (const s of data.slots) if (s.current) owned[s.slot] = s.current;
+  const best = planGear(owned);
+  if (G_ALL.some((sl) => (best[sl] || {}).id !== (worn[sl] || {}).id)) v.push({id: "best", label: "Best", gear: best});
   return v;
 }
-const currentView = () => { const v = sheetViews(); return v.find((x) => x.id === state.sheet) || v[0]; };
+// older saves may hold "sim" or "plan", which are now part of "best"
+const currentView = () => { const v = sheetViews(), id = state.sheet === "worn" ? "worn" : "best"; return v.find((x) => x.id === id) || v[0]; };
 
 // the best gain waiting for this exact slot
 function slotGain(sl) {
@@ -1544,7 +1551,8 @@ function dollSlot(sl, gear, worn, plain) {
   const it = gear[sl], w = worn[sl];
   const changed = (it && (!w || w.id !== it.id)) || (!it && w);
   const url = iconUrl(it), up = plain ? null : slotGain(sl);
-  const cls = ["ds", it ? "q-" + it.quality : "empty", changed ? "changed" : "", sl === selSlot && !plain ? "sel" : ""].join(" ");
+  const cls = ["ds", it ? "q-" + it.quality : "empty", changed ? "changed" : "", changed && it && it.where === "plan" ? "planned" : "",
+    sl === selSlot && !plain ? "sel" : ""].join(" ");
   const tag = plain ? "div" : "button";
   return `<${tag} class="${esc(cls)}" data-slot="${sl}" ${url ? `style="background-image:url('${esc(url)}')"` : ""}
       aria-label="${esc(sl)}: ${it ? esc(it.name) : "empty"}${up ? `, upgrade +${up.gain}` : ""}">
@@ -1568,11 +1576,12 @@ function dollMid(gear, worn, view) {
     return `<div class="st"><span>${esc(statName(k))}</span><span><b>${v}</b>${view !== "worn" && d ? `<span class="d ${d > 0 ? "sim-up" : "sim-down"}">${d > 0 ? "+" : ""}${d}</span>` : ""}</span></div>`;
   };
   const o = data.owned, sim = o.sim;
-  let score = `${view === "best" ? o.best_score : o.worn_score} pts`;
-  if (view === "plan") score = `${+(o.best_score + planPts(planRows())).toFixed(1)} pts`;
+  const nPlan = planRows().length;
+  const score = view === "best" ? `${+(o.best_score + planPts(planRows())).toFixed(1)} pts` : `${o.worn_score} pts`;
   let simLine = "";
-  if (view === "sim" && sim) simLine = `${sim.best} ${metricShort(sim.metric)}`;
-  else if (data.sim && data.sim.baseline) simLine = view === "worn" && sim ? `${sim.worn} ${metricShort(sim.metric)}` : `${data.sim.baseline.value} ${metricShort(data.sim.metric)}`;
+  if (view === "worn") simLine = sim ? `${sim.worn} ${metricShort(sim.metric)}` : "";
+  else if (sim && !nPlan) simLine = `${sim.best} ${metricShort(sim.metric)}`;
+  else if (!nPlan && data.sim && data.sim.baseline) simLine = `${data.sim.baseline.value} ${metricShort(data.sim.metric)}`;
   return `<div class="mid"><h4>${esc(data.role_label)}</h4>
     <div class="score">${esc(score)}</div>${simLine ? `<div class="muted">${esc(simLine)} in WoWSims</div>` : ""}
     <div class="small muted" title="Open Filters to see them">${data.weights_info && data.weights_info.source === "wowsims" ? "stat weights measured in WoWSims" : "standard stat weights"}</div>
@@ -1609,7 +1618,7 @@ function renderSheetSim(view) {
   if (!canSim()) { el.classList.add("hidden"); return; }
   el.classList.remove("hidden");
   const r = sheetSims[gearSig(view.gear)];
-  const what = {worn: "what you wear", best: "the best owned set", sim: "the best set in sim", plan: "the gear with your plan"}[view.id] || "this gear";
+  const what = view.id === "worn" ? "what you wear" : planRows().length ? "your best gear with the plan" : "the best of what you own";
   let res = "";
   if (r) {
     const lab = metricShort(r.metric), f = (v) => (+v).toFixed(1);
@@ -1659,8 +1668,12 @@ function renderSheet() {
   const src = wf.source === "addon"
     ? `What you wear: from the Gear Finder Sync addon (${ago(wf.time)}), newer than Blizzard's import${wf.changed && wf.changed.length ? ` · differs in ${wf.changed.join(", ")}` : ""}. `
     : `What you wear: Blizzard's profile (${ago(wf.time)}; it updates after you log out). `;
-  $("sheetHint").textContent = view.id === "worn" ? src + "Green numbers: the biggest upgrade for that slot. Click a slot to see all its options."
-    : `${n} change${n === 1 ? "" : "s"} from what you wear, outlined in gold.`;
+  const nPlan = view.id === "worn" ? 0 : G_ALL.filter((sl) => g[sl] && g[sl].where === "plan" && (g[sl].id !== (w[sl] || {}).id)).length;
+  const nOwn = n - nPlan;
+  $("sheetHint").innerHTML = view.id === "worn" ? esc(src + "Green numbers: the biggest upgrade for that slot. Click a slot to see all its options.")
+    : `The best you can have: ${n} change${n === 1 ? "" : "s"} from what you wear.
+      ${nOwn ? `<span class="sheet-key" style="background:var(--accent)"></span>${nOwn} you already own${data.owned.sim && data.owned.sim.gear ? " (picked by the sim)" : ""}.` : ""}
+      ${nPlan ? `<span class="sheet-key" style="background:#5aa9ff"></span>${nPlan} from your plan.` : planRows().length ? "" : " Add upgrades to your plan to see them here too."}`;
   renderSheetSim(view);
   $("doll").querySelectorAll("button.ds[data-slot]").forEach((b) => {
     b.onmouseenter = () => showSlotTip(b.dataset.slot, b);
@@ -1698,7 +1711,8 @@ function showSlotTip(sl, el) {
   const it = sheetItems[sl], w = (data.worn || {})[sl];
   const row = data.slots.find((s) => s.slot === sl) || {};
   let h = it ? tipItem(it) : `<div class="t-m">${esc(row.slot_name || sl)}: empty</div>`;
-  if (it && it.where && it.where !== "equipped") h += `<div class="t-m" style="margin-top:4px">In your ${esc(it.where)}</div>`;
+  if (it && it.where === "plan") h += `<div class="t-m" style="margin-top:4px">On your plan (you don't have it yet)</div>`;
+  else if (it && it.where && it.where !== "equipped") h += `<div class="t-m" style="margin-top:4px">In your ${esc(it.where)}</div>`;
   if (it && w && w.id !== it.id) h += `<div class="t-m">Replaces ${esc(w.name)}</div>`;
   if (it && it.score != null) h += `<div class="t-m">${it.score} pts for ${esc(data.role_label.toLowerCase())}</div>`;
   const best = onePerSlot(sortedPool().filter((c) => c.slot === sl))[0];
@@ -1837,7 +1851,7 @@ function simTab() {
     <div class="ups">${list.map((c, i) => upRow(c, i)).join("")}</div>`;
   wireRows(el, list);
   $("simBtn").onclick = runSim;
-  if ($("showSim")) $("showSim").onclick = () => { state.sheet = "sim"; save(); renderSheet(); };
+  if ($("showSim")) $("showSim").onclick = () => { state.sheet = "best"; save(); renderSheet(); };
 }
 
 // -- weapons: every setup from what you own and the weapon upgrades, simmed ----------
@@ -2311,7 +2325,7 @@ function bisItem(o, slot) {
   else if (o.wh_kind === "tbc") how = `<span class="muted" title="Wowhead's guide lists its source as TBC: it isn't obtainable yet">not in the game yet (Wowhead: TBC)</span>`;
   else if (o.wh_kind === "raid" && (!o.source || o.source.type !== "ah"))
     how = `${tag("raid")}<span class="muted">Wowhead: ${esc(o.wh_source)}</span> · no estimate`;
-  else if (o.source) how = `${tag(o.source.group)}${esc(o.source.type)} · ${o.source.instance ? instanceTag(o.source) + " " : ""}<span class="muted">${esc(o.wh_source ? "Wowhead: " + o.wh_source : o.source.where)}</span> · ${hours(o.hours)}${o.ah ? ` · AH ${gold(o.ah.gold)}${o.ah.avg ? ` (avg ${gold(o.ah.avg)})` : ""}` : ""}`;
+  else if (o.source) how = `${tag(o.source.group)}${esc(o.source.type)} · ${o.source.instance ? instanceTag(o.source) + " " : ""}<span class="muted">${esc(o.wh_source ? "Wowhead: " + o.wh_source : o.source.where)}</span>${o.source.cost ? ` · <span class="cost">${esc(o.source.cost)}</span>` : ""} · ${hours(o.hours)}${o.ah ? ` · AH ${gold(o.ah.gold)}${o.ah.avg ? ` (avg ${gold(o.ah.avg)})` : ""}` : ""}`;
   else if (o.wh_source) how = `<span class="muted" title="Where Wowhead's guide says it comes from; this finder has no effort estimate for it">Wowhead: ${esc(o.wh_source)}</span>`;
   else how = `<span class="muted">source unknown</span>`;
   const gain = o.blocked && !inSet ? `<span class="muted">${esc(o.blocked)}</span>` : o.gain == null || inSet ? "" : `<span class="${o.gain > 0 ? "gain" : "sim-down"}" title="Points for ${esc(data.role_label)} by this finder's stat weights, against your best gear">${o.gain > 0 ? "+" : ""}${o.gain} pts</span>`;

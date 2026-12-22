@@ -29,7 +29,7 @@ from pathlib import Path
 
 from . import gear as G
 from . import wowsims as W
-from .foreverdb import FOREVER_RAIDS, INSTANCES, ForeverDB
+from .foreverdb import CURRENCIES, CURRENCY_COSTS, FOREVER_RAIDS, INSTANCES, ForeverDB
 
 PROFESSIONS = {164: "Blacksmithing", 165: "Leatherworking", 197: "Tailoring",
                202: "Engineering", 171: "Alchemy", 333: "Enchanting", 755: "Jewelcrafting",
@@ -213,6 +213,7 @@ class Settings:
     quest_hours: float = 0.75          # a quest nobody timed (ForeverDB times some)
     rep_hours_per_standing: float = 10.0
     currency_hours: float = 3.0        # vendor items paid in tokens / honor / marks
+    reals_per_run: float = 5.0         # Tarnished Undermine Reals from one dungeon run
     crafter_hours: float = 0.5         # finding someone to craft it for you
     unknown_mat_hours: float = 1.0     # per material that isn't on the AH
     skill_hours_per_point: float = 0.1
@@ -583,6 +584,7 @@ class Source:
     group: str = "solo"        # solo / group / raid / pvp
     flags: list[str] = field(default_factory=list)
     quest: int = 0             # quests: its id (for a Wowhead link)
+    cost: str = ""             # vendors paid in a currency: "125 Tarnished Undermine Real"
 
     @property
     def raid(self) -> bool:
@@ -736,6 +738,18 @@ class SourceFinder:
             group = "pvp"
             flags.append("PvP reward")
         where = ", ".join(names) + (f" +{len(usable) - 3} more" if len(usable) > 3 else "")
+        cur = CURRENCY_COSTS.get(item_id)
+        if cur and not price:
+            # a currency we know the price in: effort is the dungeon runs to earn it
+            cid, n = cur
+            c = CURRENCIES[cid]
+            runs = n / max(self.s.reals_per_run, 0.1)
+            hours = self.s.travel_hours + runs * self.s.dungeon_hours
+            flags = [f for f in flags if "price not recorded" not in f and "paid in tokens" not in f]
+            flags.append(f"{c['name']}: {c['how']}; {n} is about {runs:.0f} dungeon run{'s' if round(runs) != 1 else ''}"
+                         f" at ~{self.s.reals_per_run:g} a run (fewer if you have some already)")
+            return [Source("vendor", where, f"sold for {n} {c['name']}", hours, group=group,
+                           flags=flags, cost=f"{n} {c['short']}")]
         price_txt = _gold(price) if price else "no gold price"
         return [Source("vendor", where, f"sold for {price_txt}", hours, gold=price or 0,
                        group=group, flags=flags)]

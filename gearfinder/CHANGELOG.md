@@ -4,6 +4,10 @@ The site shows this list under "What's new". Newest first; each version is
 `## VERSION — DATE`, then one line per change. Lines starting "Admins:" are only shown
 to the site's admins.
 
+## 1.15.0 — 2026-12-21
+- The gear sheet has two views instead of four: **Wearing** and **Best**. Best is the best you can have: the best set from your bags and bank (the sim's pick once it has run) with the items on your plan put on. Slots from what you own are outlined in gold, slots from your plan in blue.
+- Items from Pix Xizzix in Booty Bay show their price in Tarnished Undermine Reals: 125 for a trinket, 100 for a belt, 75 for a ring or cloak, 50 for an idol, totem or libram. Effort counts the dungeon runs to earn them (about 5 Reals a run, one per boss), so a 125-Real trinket is about 25 runs instead of a flat 3 hours.
+
 ## 1.14.0 — 2026-12-21
 - Turn off raids that aren't in WoW Forever yet: untick them under Filters → Raids in the game, or press "Not in WoW Forever yet? Turn it off" on a raid's loot. Nothing from a raid that's off is suggested: its drops, its tier tokens, quests done there or that need its loot, and reputations only earned there.
 - Raids you turn off are listed at the bottom of the dungeon and raid picker. Tick them again in Filters to bring them back.

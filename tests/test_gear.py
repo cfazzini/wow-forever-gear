@@ -237,6 +237,23 @@ class Sources(unittest.TestCase):
         self.assertEqual((src.instance_kind, src.instance), ("dungeon", "Lower Blackrock Spire"))
         self.assertAlmostEqual(src.hours, self.s.dungeon_hours * self.s.dungeon_share / p_run)
 
+    def test_vendor_paid_in_reals(self):
+        import copy
+        d = copy.deepcopy(FDB)
+        d["vend"]["272438"] = [103]          # Weakness Analyzer: 125 Reals
+        d["vp"]["272438"] = 0                # no gold
+        f = U.SourceFinder(ForeverDB(d), self.char, self.market, self.s)
+        src = f.find(272438)[0]
+        self.assertEqual(src.cost, "125 Reals")
+        self.assertIn("125 Tarnished Undermine Real", src.detail)
+        self.assertEqual(src.gold, 0)
+        runs = 125 / self.s.reals_per_run
+        self.assertAlmostEqual(src.hours, self.s.travel_hours + runs * self.s.dungeon_hours)
+        self.assertTrue(any("level 50-60 dungeons" in x for x in src.flags))
+        self.assertFalse(any("price not recorded" in x or "paid in tokens" in x for x in src.flags))
+        # an ordinary vendor item is unchanged
+        self.assertEqual(self.f.find(4)[0].cost, "")
+
     def test_blackrock_spire_halves(self):
         self.assertEqual(U.brs_half("General Drakkisath"), U.UBRS)
         self.assertEqual(U.brs_half("Rage Talon Captain"), U.UBRS)

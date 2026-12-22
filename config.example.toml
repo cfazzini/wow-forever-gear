@@ -25,6 +25,7 @@ dungeon_hours = 1.0           # one 5-man run
 raid_hours = 3.0              # one raid night (weekly lockout)
 dungeon_share = 2.0           # ~how many people in the group also want the item
 raid_share = 5.0
+reals_per_run = 5.0           # Tarnished Undermine Reals from one dungeon run (one per boss)
 include_raids = false         # the page has a switch for these too
 include_pvp = false
 solo_only = false

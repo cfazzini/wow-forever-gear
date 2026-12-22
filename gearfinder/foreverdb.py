@@ -126,6 +126,30 @@ def update(path: str | Path, url: str = RELEASE_URL, log=print) -> dict:
     return data
 
 
+# Vendor items paid in a currency, not gold. ForeverDB only records that they cost
+# no gold, so the counts come from WoW Forever guides (Nov 2026: mmonerds.com,
+# warcrafttavern.com, xboosty.com): item -> (currency item, how many).
+TARNISHED_REAL = 226404
+_PIX = {
+    # trinkets
+    272437: 125, 272438: 125, 272439: 125, 272440: 125,
+    # belts, one per armor type and role
+    **{i: 100 for i in (272393, 272394, 272395, 272396, 272397, 272398, 272399,
+                        272401, 272402, 272403, 272404, 272405, 272410)},
+    # rings and cloaks
+    **{i: 75 for i in (272406, 272407, 272408, 272409, 272411, 272413, 272414, 272415)},
+    # idols, totems and librams
+    **{i: 50 for i in range(272427, 272437)},
+    228175: 15, 228176: 15,          # Libram of Holy Alacrity, Totem of Thunder
+}
+CURRENCY_COSTS: dict[int, tuple[int, int]] = {i: (TARNISHED_REAL, n) for i, n in _PIX.items()}
+# how each currency is earned, for the effort estimate and the note on the item
+CURRENCIES = {
+    TARNISHED_REAL: {"name": "Tarnished Undermine Real", "short": "Reals",
+                     "how": "one from each boss in level 50-60 dungeons"},
+}
+
+
 # Battleground reputations, by side (ForeverDB marks Silverwing Sentinels as both).
 PVP_FACTION_SIDES = {"509": "a", "510": "h", "729": "h", "730": "a", "889": "h", "890": "a"}
 
