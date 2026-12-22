@@ -31,6 +31,12 @@ GearFinderSyncDB = {
 			["bank"] = {
 				"item:12776::::::-13087:::60::::~Enchanted \"Battle\" Hammer", -- [1]
 			},
+			["currency"] = {
+				[226404] = {
+					["bags"] = 31,
+					["bank"] = 12,
+				},
+			},
 		},
 		["Player-1-0DEF"] = {
 			["name"] = "Other",
@@ -68,6 +74,7 @@ class InventoryTest(unittest.TestCase):
         self.assertEqual(fuzz.bank[0].name, 'Enchanted "Battle" Hammer')
         self.assertEqual(fuzz.equipped["HEAD"].item_id, 252561)
         self.assertEqual(fuzz.updated, 1797550000)
+        self.assertEqual(fuzz.currency, {226404: 43})
         self.assertTrue(I.matches(fuzz, "Fuzz Dio", "fuzz-dio"))
         other = next(i for i in invs if i.name == "Other")
         self.assertFalse(I.matches(other, "Fuzz Dio", "fuzz-dio"))
@@ -78,9 +85,11 @@ class InventoryTest(unittest.TestCase):
         text = ("GFS1;Fuzz Dio;DRUID;60;1797550000;1797540000\n"
                 "E;HEAD;item:252561::::::::60::::~Living Crown\n"
                 "B;;item:252486::::::::60::::~Ironfeather Leggings\n"
-                "K;;item:12776::::::::60::::~Enchanted Battlehammer\n")
+                "K;;item:12776::::::::60::::~Enchanted Battlehammer\n"
+                "C;226404;20;5\n")
         inv = I.parse_export(text)
         self.assertEqual((len(inv.bags), len(inv.bank)), (1, 1))
+        self.assertEqual(inv.currency, {226404: 25})
         self.assertEqual(inv.bank[0].where, "bank")
         with self.assertRaises(ValueError):
             I.parse_export("hello")
@@ -89,6 +98,8 @@ class InventoryTest(unittest.TestCase):
             store.save_paste("fuzz-dio", text)
             got = store.load("fuzz-dio", "Fuzz Dio")
             self.assertEqual(got.bank[0].item_id, 12776)
+            self.assertEqual(got.currency, {226404: 25})
+            self.assertEqual(got.summary()["currency"], {"226404": 25})
             self.assertIsNone(store.load("someone-else", "Someone Else"))
 
 

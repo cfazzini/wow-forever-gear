@@ -293,6 +293,7 @@ class Character:
     fetched: int
     guild: str | None = None
     ruleset: str | None = None
+    currency: dict[int, int] = field(default_factory=dict)   # from the addon: item id -> count
 
     def summary(self) -> dict:
         return {"slug": self.slug, "name": self.name, "level": self.level, "class": self.cls,
@@ -743,13 +744,22 @@ class SourceFinder:
             # a currency we know the price in: effort is the dungeon runs to earn it
             cid, n = cur
             c = CURRENCIES[cid]
-            runs = n / max(self.s.reals_per_run, 0.1)
+            have = self.char.currency.get(cid)            # None: the addon hasn't counted them
+            left = max(0, n - (have or 0))
+            runs = left / max(self.s.reals_per_run, 0.1)
             hours = self.s.travel_hours + runs * self.s.dungeon_hours
             flags = [f for f in flags if "price not recorded" not in f and "paid in tokens" not in f]
-            flags.append(f"{c['name']}: {c['how']}; {n} is about {runs:.0f} dungeon run{'s' if round(runs) != 1 else ''}"
-                         f" at ~{self.s.reals_per_run:g} a run (fewer if you have some already)")
+            rr = f"about {runs:.0f} dungeon run{'s' if round(runs) != 1 else ''} at ~{self.s.reals_per_run:g} a run"
+            if have is None:
+                flags.append(f"{c['name']}: {c['how']}; {n} is {rr}. The Gear Finder Sync addon "
+                             "counts the ones you have")
+            elif left == 0:
+                flags.append(f"you have {have} {c['name']}s: enough to buy it")
+            else:
+                flags.append(f"{c['name']}: {c['how']}; you have {have}, so {left} more is {rr}")
+            cost = f"{n} {c['short']}" + (f" (you have {have})" if have is not None else "")
             return [Source("vendor", where, f"sold for {n} {c['name']}", hours, group=group,
-                           flags=flags, cost=f"{n} {c['short']}")]
+                           flags=flags, cost=cost)]
         price_txt = _gold(price) if price else "no gold price"
         return [Source("vendor", where, f"sold for {price_txt}", hours, gold=price or 0,
                        group=group, flags=flags)]

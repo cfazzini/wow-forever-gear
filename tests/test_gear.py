@@ -253,6 +253,16 @@ class Sources(unittest.TestCase):
         self.assertFalse(any("price not recorded" in x or "paid in tokens" in x for x in src.flags))
         # an ordinary vendor item is unchanged
         self.assertEqual(self.f.find(4)[0].cost, "")
+        # the addon counted 40 Reals: 85 more to earn
+        from dataclasses import replace
+        f = U.SourceFinder(ForeverDB(d), replace(self.char, currency={226404: 40}), self.market, self.s)
+        src = f.find(272438)[0]
+        self.assertEqual(src.cost, "125 Reals (you have 40)")
+        self.assertAlmostEqual(src.hours, self.s.travel_hours + 85 / self.s.reals_per_run * self.s.dungeon_hours)
+        f = U.SourceFinder(ForeverDB(d), replace(self.char, currency={226404: 130}), self.market, self.s)
+        src = f.find(272438)[0]
+        self.assertAlmostEqual(src.hours, self.s.travel_hours)
+        self.assertTrue(any("enough to buy it" in x for x in src.flags))
 
     def test_blackrock_spire_halves(self):
         self.assertEqual(U.brs_half("General Drakkisath"), U.UBRS)

@@ -298,6 +298,25 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class DbLayoutTest(unittest.TestCase):
+    """WoWSims moved enchant and random suffix stats from a plain `stats` list into
+    `unitStats.stats`: both layouts give the same trimmed data."""
+    STATS = [0, 0, 0, 0, 30, 30] + [0] * 34
+
+    def db(self, new):
+        st = (lambda v: {"unitStats": {"stats": v}}) if new else (lambda v: {"stats": v})
+        return {"items": [], "enchants": [{"effectId": 2504, "name": "Enchant Weapon - Spell Power",
+                                          "type": 13, "quality": 3, **st(self.STATS)}],
+                "randomSuffixes": [{"id": 12718, "name": "of the Eagle", **st([0, 0, 6666, 6666] + [0] * 36)}]}
+
+    def test_old_and_new_layouts(self):
+        for new in (False, True):
+            en = W._slim_enchants(self.db(new))
+            self.assertEqual(en["2504"]["st"], {"4": 30, "5": 30}, new)
+            sl = W._slim_db(self.db(new))
+            self.assertEqual(sl["suffixes"]["12718"]["st"], {"2": 6666, "3": 6666}, new)
+
+
 class FakePlanSimmer(W.Simmer):
     """A Simmer whose "sim" adds up item values, so plans can be checked without
     wowsimcli. Ring 21 is worth 1 more in FINGER_1 than in FINGER_2."""

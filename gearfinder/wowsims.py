@@ -35,7 +35,7 @@ import zipfile
 from pathlib import Path
 
 REPO = "wowsims/forever"
-FORMAT = 3
+FORMAT = 4
 ENCHANTS_FILE = "enchants.json.gz"
 CLASSES = ["druid", "hunter", "mage", "paladin", "priest", "rogue", "shaman", "warlock", "warrior"]
 KNOWN_SPECS = ["druid/balance", "hunter/dps", "paladin/protection", "paladin/retribution",
@@ -149,10 +149,16 @@ def _slim_db(db: dict) -> dict:
         items[str(i["id"])] = row
     suffixes = {}
     for s in db.get("randomSuffixes", []):
-        st = {str(k): v for k, v in enumerate(s.get("stats") or []) if v}
+        st = {str(k): v for k, v in enumerate(_stat_list(s)) if v}
         suffixes[str(s["id"])] = {"n": s.get("name", ""), "st": st}
     return {"items": items, "suffixes": suffixes,
             "enchants": sorted({e["effectId"] for e in db.get("enchants", []) if "effectId" in e})}
+
+
+def _stat_list(x: dict) -> list:
+    """An enchant's or random suffix's stats by index: newer WoWSims releases (by
+    v1.0.123) put them in unitStats.stats; older ones (v1.0.85) had a plain list."""
+    return x.get("stats") or (x.get("unitStats") or {}).get("stats") or []
 
 
 def _slim_enchants(db: dict) -> dict:
@@ -166,7 +172,7 @@ def _slim_enchants(db: dict) -> dict:
             continue
         row = {"n": e.get("name", ""), "t": e.get("type", 0), "q": e.get("quality", 0),
                "lvl": e.get("lvl", 0)}
-        st = {str(i): v for i, v in enumerate(e.get("stats") or []) if v}
+        st = {str(i): v for i, v in enumerate(_stat_list(e)) if v}
         if st:
             row["st"] = st
         for k, short in (("extraTypes", "x"), ("enchantType", "et"), ("classAllowlist", "ca"),

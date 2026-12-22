@@ -645,6 +645,8 @@ class App:
         market = U.Market(self.profiteer)
         api = self.api if self.has_keys else None
         inv = self.inv.load(slug, char.name)
+        if inv is not None and inv.currency:
+            char = replace(char, currency=dict(inv.currency))
         owned, notes = [], []
         worn_from = {"source": "blizzard", "time": char.summary().get("fetched")}
         # the addon sees gear the moment you put it on; Blizzard's profile only after a

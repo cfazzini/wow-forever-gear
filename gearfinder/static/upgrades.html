@@ -2372,7 +2372,7 @@ function invPanel() {
   const o = data.owned, inv = o.inventory;
   $("invSum").textContent = inv ? `Bags & bank: ${inv.bags} in bags, ${inv.bank} in the bank` : "Bags & bank: not synced";
   $("invBox").innerHTML = `
-    ${inv ? `<p>${inv.bags} pieces in bags (${ago(inv.bags_time)}), ${inv.bank} in the bank (${inv.bank_time ? ago(inv.bank_time) : "never opened"}) <span class="muted">· ${esc(inv.source)}</span></p>` : ""}
+    ${inv ? `<p>${inv.bags} pieces in bags (${ago(inv.bags_time)}), ${inv.bank} in the bank (${inv.bank_time ? ago(inv.bank_time) : "never opened"})${(inv.currency || {})["226404"] != null ? `, ${inv.currency["226404"]} Tarnished Undermine Reals` : ""} <span class="muted">· ${esc(inv.source)}</span></p>` : ""}
     ${(o.notes || []).length ? `<ul class="flags">${o.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
     <p class="muted">Blizzard's API only shows what you wear. The <b>Gear Finder Sync</b> addon records your bags and bank
       (open the bank once, then <code>/reload</code>)${HOSTED() ? "" : `; its saved file is read automatically${status.addon_files.length ? "" : " once WoW has written it"}`}.

@@ -175,6 +175,7 @@ class Inventory:
     bags_time: int = 0
     bank_time: int = 0
     source: str = ""
+    currency: dict[int, int] = field(default_factory=dict)   # item id -> count, bags + bank
 
     @property
     def owned(self) -> list[OwnedItem]:
@@ -187,13 +188,14 @@ class Inventory:
     def summary(self) -> dict:
         return {"name": self.name, "bags": len(self.bags), "bank": len(self.bank),
                 "bags_time": self.bags_time or None, "bank_time": self.bank_time or None,
-                "source": self.source}
+                "source": self.source, "currency": {str(k): v for k, v in self.currency.items()}}
 
     def to_json(self) -> dict:
         return {"name": self.name, "cls": self.cls, "level": self.level,
                 "equipped": {k: v.as_dict() for k, v in self.equipped.items()},
                 "bags": [x.as_dict() for x in self.bags], "bank": [x.as_dict() for x in self.bank],
-                "bags_time": self.bags_time, "bank_time": self.bank_time, "source": self.source}
+                "bags_time": self.bags_time, "bank_time": self.bank_time, "source": self.source,
+                "currency": {str(k): v for k, v in self.currency.items()}}
 
     @classmethod
     def from_json(cls, d: dict) -> "Inventory":
@@ -206,7 +208,8 @@ class Inventory:
                    bags=[item(x) for x in d.get("bags") or []],
                    bank=[item(x) for x in d.get("bank") or []],
                    bags_time=d.get("bags_time", 0), bank_time=d.get("bank_time", 0),
-                   source=d.get("source", ""))
+                   source=d.get("source", ""),
+                   currency={int(k): int(v) for k, v in (d.get("currency") or {}).items()})
 
 
 def _from_record(c: dict, source: str) -> Inventory:
@@ -224,6 +227,12 @@ def _from_record(c: dict, source: str) -> Inventory:
             it = parse_entry(e, where) if isinstance(e, str) else None
             if it:
                 getattr(inv, where).append(it)
+    cur = c.get("currency") or {}
+    items = cur.items() if isinstance(cur, dict) else enumerate(cur, 1)
+    for k, e in items:
+        if isinstance(e, dict) and str(k).isdigit():
+            n = int(e.get("bags") or 0) + int(e.get("bank") or 0)
+            inv.currency[int(k)] = n
     return inv
 
 
@@ -247,6 +256,11 @@ def parse_export(text: str) -> Inventory:
                     bags_time=int(head[4] or 0), bank_time=int(head[5] or 0),
                     source="pasted export")
     for ln in lines[1:]:
+        if ln.startswith("C;"):
+            p = (ln.split(";") + ["0", "0", "0"])[1:4]
+            if all(x.strip().isdigit() for x in p):
+                inv.currency[int(p[0])] = int(p[1]) + int(p[2])
+            continue
         kind, slot, entry = (ln.split(";", 2) + ["", ""])[:3]
         where = {"E": "equipped", "B": "bags", "K": "bank"}.get(kind)
         it = parse_entry(entry, where, slot or None) if where else None

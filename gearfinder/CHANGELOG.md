@@ -4,6 +4,11 @@ The site shows this list under "What's new". Newest first; each version is
 `## VERSION — DATE`, then one line per change. Lines starting "Admins:" are only shown
 to the site's admins.
 
+## 1.16.0 — 2026-12-22
+- The Gear Finder Sync addon (version 1.1.0) now counts your Tarnished Undermine Reals in your bags, and in your bank when you open it. Pix Xizzix's items then show how many you have, for example "125 Reals (you have 40)", and effort counts only the Reals you still need. Reinstall the addon to get this.
+- Fixed: the Enchants tab showed no enchants, and random-suffix items ("of the Eagle") lost their bonus stats, with newer WoWSims downloads, which store stats differently.
+- Admins: WoWSims needs downloading again after this update (Update or Install WoWSims): copies saved before it are missing those stats.
+
 ## 1.15.0 — 2026-12-21
 - The gear sheet has two views instead of four: **Wearing** and **Best**. Best is the best you can have: the best set from your bags and bank (the sim's pick once it has run) with the items on your plan put on. Slots from what you own are outlined in gold, slots from your plan in blue.
 - Items from Pix Xizzix in Booty Bay show their price in Tarnished Undermine Reals: 125 for a trinket, 100 for a belt, 75 for a ring or cloak, 50 for an idol, totem or libram. Effort counts the dungeon runs to earn them (about 5 Reals a run, one per boss), so a 125-Real trinket is about 25 runs instead of a flat 3 hours.

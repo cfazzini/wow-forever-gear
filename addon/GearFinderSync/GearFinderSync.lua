@@ -5,7 +5,8 @@
 --
 -- The bank is only readable while it's open: visit a banker once, then /reload
 -- or log out so WoW writes the file the finder reads. /gfs export shows the
--- same data as text to paste into the finder instead.
+-- same data as text to paste into the finder instead. It also counts currencies
+-- that are items (Tarnished Undermine Reals), for vendors that take them.
 
 local f = CreateFrame("Frame")
 
@@ -20,6 +21,10 @@ local EQUIP = {
 }
 
 local bankOpen = false
+
+-- currencies that are items, counted in the bags (always) and the bank (when it's open)
+local CURRENCY = { [226404] = "Tarnished Undermine Real" }
+local Count = (C_Item and C_Item.GetItemCount) or GetItemCount
 
 local function entry(link)
   -- "item:id:enchant:...:bonusIds" plus the name, which carries any "of the Owl" suffix
@@ -97,6 +102,14 @@ local function update()
     c.bank = scan(bankIds())
     c.bankTime = time()
   end
+  c.currency = c.currency or {}
+  for id in pairs(CURRENCY) do
+    local e = c.currency[id] or {}
+    local bags = Count(id) or 0
+    e.bags = bags
+    if bankOpen then e.bank = math.max(0, (Count(id, true) or 0) - bags) end
+    c.currency[id] = e
+  end
 end
 
 local pending = false
@@ -137,6 +150,9 @@ local function exportText()
   for slot, e in pairs(c.equipped or {}) do lines[#lines + 1] = "E;" .. slot .. ";" .. e end
   for _, e in ipairs(c.bags or {}) do lines[#lines + 1] = "B;;" .. e end
   for _, e in ipairs(c.bank or {}) do lines[#lines + 1] = "K;;" .. e end
+  for id, e in pairs(c.currency or {}) do
+    lines[#lines + 1] = "C;" .. id .. ";" .. (e.bags or 0) .. ";" .. (e.bank or 0)
+  end
   return table.concat(lines, "\n")
 end
 
@@ -187,5 +203,10 @@ SlashCmdList.GEARFINDERSYNC = function(msg)
   local function n(t) return t and #t or 0 end
   print(string.format("|cffe0b44cGear Finder Sync|r: %d items in bags, %d in the bank%s.",
     n(c.bags), n(c.bank), c.bankTime and "" or " (open your bank once to record it)"))
+  for id, name in pairs(CURRENCY) do
+    local e = (c.currency or {})[id] or {}
+    local n = (e.bags or 0) + (e.bank or 0)
+    if n > 0 then print(string.format("  %d %s%s", n, name, n == 1 and "" or "s")) end
+  end
   print("  /reload saves it for the finder; /gfs export shows it as text to paste.")
 end
