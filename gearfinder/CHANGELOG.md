@@ -4,6 +4,9 @@ The site shows this list under "What's new". Newest first; each version is
 `## VERSION — DATE`, then one line per change. Lines starting "Admins:" are only shown
 to the site's admins.
 
+## 1.16.1 — 2026-12-22
+- "First, equip what you already own" goes away once you press "Show on gear sheet" (the Best view on the sheet shows the same set). It comes back if the set changes, for example after new loot.
+
 ## 1.16.0 — 2026-12-22
 - The Gear Finder Sync addon (version 1.1.0) now counts your Tarnished Undermine Reals in your bags, and in your bank when you open it. Pix Xizzix's items then show how many you have, for example "125 Reals (you have 40)", and effort counts only the Reals you still need. Reinstall the addon to get this.
 - Fixed: the Enchants tab showed no enchants, and random-suffix items ("of the Eagle") lost their bonus stats, with newer WoWSims downloads, which store stats differently.

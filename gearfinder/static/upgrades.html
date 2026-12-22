@@ -1268,6 +1268,8 @@ function wireSort(el) {
   el.querySelectorAll("[data-sort]").forEach((b) => b.onclick = () => { state.sort = b.dataset.sort; save(); renderPane(); });
 }
 
+const swapsSig = (swaps) => swaps.map((s) => `${s.slot}:${s.item ? s.item.id : 0}`).sort().join(",");
+let shownSwaps = [];
 function swapsCard() {
   const o = data.owned, inv = o.inventory;
   if (!inv) return `<div class="card note">Only what you wear is counted. <button class="link" id="goInv">Sync your bags & bank</button>
@@ -1286,11 +1288,14 @@ function swapsCard() {
       in WoWSims against ${esc(s.sim.replaces || "your weapons")})`).join(", ");
   const worseNote = worse.length ? `<div class="note" style="margin-top:4px">Left out, WoWSims says it's no better: ${worseText}.</div>` : "";
   if (!swaps.length) return worse.length ? `<div class="card note">Nothing else you own beats what you wear. Left out, WoWSims says it's no better: ${worseText}.</div>` : "";
+  // once you've looked at this set on the gear sheet, the card stays away until the set changes
+  if ((state.swapsSeen || {})[state.slug] === swapsSig(swaps)) return "";
   let gain;
   if (sim) {
     const s = sim.metric === "dps" || sim.metric === "tps" ? 1 : -1;
     gain = `${s * sim.gain > 0 ? "+" : ""}${+(s * sim.gain).toFixed(2)} ${metricShort(sim.metric)} in WoWSims`;
   } else gain = late.length ? "" : `+${+(o.best_score - o.worn_score).toFixed(1)} pts`;
+  shownSwaps = swaps;
   return `<div class="card gold"><div class="row"><b>First, equip what you already own</b> <span class="gain">${esc(gain)}</span>
       <span class="grow"></span><button class="link" id="showBest">Show on gear sheet</button></div>
     <ul>${swaps.map((s) => `<li>${esc(s.slot_name)}: ${s.item ? `${itemName(s.item, s.slot)}<span class="where">${esc(s.item.where)}</span>` : "leave empty (your two-hander needs both hands)"}
@@ -1393,7 +1398,12 @@ function suggestPane(el) {
   if ($("showAll")) $("showAll").onclick = () => { showAll = !showAll; renderPane(); };
   if ($("simNudge")) $("simNudge").onclick = runSim;
   if ($("simUpdate")) $("simUpdate").onclick = installSim;
-  if ($("showBest")) $("showBest").onclick = () => { state.sheet = "best"; save(); renderSheet(); };
+  if ($("showBest")) $("showBest").onclick = () => {
+    state.sheet = "best";
+    state.swapsSeen = {...(state.swapsSeen || {}), [state.slug]: swapsSig(shownSwaps)};
+    save(); renderSheet(); renderPane();
+    if (innerWidth < 980) $("doll").scrollIntoView({behavior: "smooth"});
+  };
   if ($("goInv")) $("goInv").onclick = () => { $("invDetails").open = true; $("invDetails").scrollIntoView({behavior: "smooth"}); };
 }
 
