@@ -4,6 +4,10 @@ The site shows this list under "What's new". Newest first; each version is
 `## VERSION — DATE`, then one line per change. Lines starting "Admins:" are only shown
 to the site's admins.
 
+## 1.14.0 — 2026-12-21
+- Turn off raids that aren't in WoW Forever yet: untick them under Filters → Raids in the game, or press "Not in WoW Forever yet? Turn it off" on a raid's loot. Nothing from a raid that's off is suggested: its drops, its tier tokens, quests done there or that need its loot, and reputations only earned there.
+- Raids you turn off are listed at the bottom of the dungeon and raid picker. Tick them again in Filters to bring them back.
+
 ## 1.13.0 — 2026-12-21
 - Tier tokens count now. The tier sets you get by trading in a token (for druids, the Grovekeeper sets, such as the Grovekeeper Cowl from Onyxia's Corrupted Helm of the Warden) are scored as upgrades and listed under the boss that drops the token, with the token's drop chance.
 - Hyjal Summit and The Barrow Deeps show up in the dungeon and raid picker when they drop a token for you.

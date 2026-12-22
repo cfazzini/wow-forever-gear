@@ -138,6 +138,10 @@ class App:
         return self._own("pinned_items.json")        # items you chose to look at, per character
 
     @property
+    def raids_off_path(self) -> Path:
+        return self._own("raids_off.json")           # raids you've turned off (not in the game yet)
+
+    @property
     def talents_path(self) -> Path:
         return self._own("talents.json")             # talent builds you saved, per character & spec
 
@@ -156,6 +160,7 @@ class App:
             fdb = {"build": self.fdb.build, "age_days": self.fdb.age_days()}
         sd = self.simdata
         return {"foreverdb": fdb, "characters": chars, "hidden": self._hidden_list(),
+                "raids": sorted(RAID_NAMES), "raids_off": self.raids_off(),
                 "wowsims": ({"version": sd.version, "specs": sd.specs} if sd else None),
                 "keys": self.has_keys, "keys_from": self.cfg.keys_from,
                 "config_path": self.cfg.path, "data_dir": self.cfg.data_dir, "app": app_mode(),
@@ -414,6 +419,31 @@ class App:
             tmp.replace(self.hidden_path)
         return {"hidden": self._hidden_list(items)}
 
+    # -- raids that aren't in the game yet: nothing from them is suggested -------------
+    def raids_off(self) -> list[str]:
+        try:
+            raw = json.loads(self.raids_off_path.read_text())
+        except (OSError, ValueError):
+            return []
+        return sorted(x for x in raw if isinstance(x, str) and x in RAID_NAMES) \
+            if isinstance(raw, list) else []
+
+    def set_raid_off(self, name: str, off: bool) -> dict:
+        if name not in RAID_NAMES:
+            raise ValueError(f"{name or 'That'} isn't a raid the gear finder knows")
+        with self._hidden_lock:
+            have = set(self.raids_off())
+            (have.add if off else have.discard)(name)
+            self.raids_off_path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.raids_off_path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(sorted(have), indent=1))
+            tmp.replace(self.raids_off_path)
+        return {"raids_off": sorted(have)}
+
+    def _settings(self, over: dict) -> U.Settings:
+        """The search settings: the filters asked for, and the raids you've turned off."""
+        return U.Settings.from_config(self.cfg, **{**over, "raids_off": "|".join(self.raids_off())})
+
     def _hidden_list(self, items=None) -> list[dict]:
         items = self.hidden_items() if items is None else items
         return sorted(({"id": k, "name": v} for k, v in items.items()), key=lambda x: x["name"].lower())
@@ -611,7 +641,7 @@ class App:
     def _find(self, slug: str, role: str | None, over: dict, refresh: bool) -> tuple:
         raw, char = self._character(slug, refresh)
         raw = self._with_talents(slug, raw)
-        s = U.Settings.from_config(self.cfg, **over)
+        s = self._settings(over)
         market = U.Market(self.profiteer)
         api = self.api if self.has_keys else None
         inv = self.inv.load(slug, char.name)
@@ -1133,7 +1163,7 @@ class App:
         res.pop("_pool", None)
         base, based_on = self._enchant_base(slug, char, res, metric)
         weights = res["weights"]
-        s = U.Settings.from_config(self.cfg, **over)
+        s = self._settings(over)
         market = U.Market(self.profiteer)
         market.restrict(char.faction, char.ruleset)
         finder = U.SourceFinder(self.fdb, char, market, s)
@@ -1360,7 +1390,7 @@ class App:
             raise ValueError(str(e))
         best_char = replace(char, gear={k: v for k, v in best.items() if v is not None})
         weights = res["weights"]
-        s = U.Settings.from_config(self.cfg, **over)
+        s = self._settings(over)
         ids = sorted({r["item"] for rows in wh["ranked"].values() for r in rows} |
                      {i for got in wh["sets"].values() for i in got.values()})
         # what we already know: upgrade rows, worn gear, bags & bank
@@ -1732,6 +1762,9 @@ def route(app: App, method: str, url: str, body: dict | None = None) -> tuple[in
         iid = int(raw_id) if raw_id.isdigit() else 0
         return _call(lambda: app.set_hidden(iid, str(body.get("name") or ""),
                                             body.get("hidden", True) is not False))
+    if path == "/api/raids_off":
+        return _call(lambda: app.set_raid_off(str(body.get("name") or ""),
+                                              body.get("off", True) is not False))
     if path == "/api/pin":
         raw_id = str(body.get("item_id") or "")
         return _call(lambda: app.set_pin(str(body.get("slug") or ""),

@@ -29,7 +29,7 @@ from pathlib import Path
 
 from . import gear as G
 from . import wowsims as W
-from .foreverdb import INSTANCES, ForeverDB
+from .foreverdb import FOREVER_RAIDS, INSTANCES, ForeverDB
 
 PROFESSIONS = {164: "Blacksmithing", 165: "Leatherworking", 197: "Tailoring",
                202: "Engineering", 171: "Alchemy", 333: "Enchanting", 755: "Jewelcrafting",
@@ -227,6 +227,11 @@ class Settings:
     solo_only: bool = False
     max_gold: float | None = None      # skip upgrades whose cheapest way costs more (gold)
     sim_weights: bool = True           # stat weights measured in WoWSims, when it can
+    raids_off: str = ""                # raids not in the game yet, "|" between names
+
+    @property
+    def off(self) -> set[str]:
+        return {x.strip() for x in self.raids_off.split("|") if x.strip()}
 
     @classmethod
     def from_config(cls, cfg, **over) -> "Settings":
@@ -615,6 +620,8 @@ class SourceFinder:
         self.fdb, self.char, self.market, self.s = fdb, char, market, s
         self._recipes_known = None
         self._resolving: set[int] = set()
+        self.off = s.off                  # raids not in the game yet: nothing from them
+        self._off_only: set[int] = set()  # items whose only sources are in those raids
 
     # gold costs count as time at your gold-per-hour rate
     def gold_hours(self, copper) -> float:
@@ -630,6 +637,16 @@ class SourceFinder:
             self._resolving.discard(item_id)
 
     def _find(self, item_id: int, ah: dict | None, depth: int) -> list[Source]:
+        out = self._find_all(item_id, ah, depth)
+        if self.off:
+            kept = [x for x in out if x.instance not in self.off
+                    and not any(f.startswith(OFF_FLAG) for f in x.flags)]
+            if out and not kept:
+                self._off_only.add(item_id)
+            out = kept
+        return out
+
+    def _find_all(self, item_id: int, ah: dict | None, depth: int) -> list[Source]:
         out: list[Source] = []
         key = str(item_id)
         bop = self.fdb.bonding(item_id) == 1
@@ -658,6 +675,8 @@ class SourceFinder:
             if side in ("a", "h") and side.upper() != self.char.faction:
                 return []
             h, flag, g = self._rep_gap(int(fac), int(need))
+            if g == "off":
+                return []
             if str(fac) in PVP_FACTIONS:
                 g = "pvp"
             name = (self.char.rep_names.get(int(fac)) or self.fdb.t("rfac").get(str(fac))
@@ -772,6 +791,8 @@ class SourceFinder:
         name = (self.char.rep_names.get(faction) or self.fdb.t("rfac").get(str(faction))
                 or f"faction {faction}")
         group = "raid" if faction in RAID_FACTIONS else "solo"
+        if RAID_FACTIONS.get(faction) in self.off:
+            group = "off"                 # only earned in a raid that isn't in the game
         where = f" (earned in {RAID_FACTIONS[faction]})" if faction in RAID_FACTIONS else ""
         if have is None:
             have = 0 if faction in RAID_FACTIONS else 3
@@ -790,6 +811,8 @@ class SourceFinder:
         ah = self.market.lookup(iid)
         ways = self.find(iid, ah, depth + 1)
         name = self.fdb.item_name(iid)
+        if not ways and iid in self._off_only:
+            return 0.0, f"{OFF_FLAG} {name}", "off", 0
         if not ways:
             return self.s.quest_hours, f"{why} {name} (source unknown)", "solo", 0
         w = ways[0]
@@ -833,6 +856,8 @@ class SourceFinder:
                 flags.append("only during a world event")
                 hours += 24 * 7
             kind, place = self._quest_place(q)
+            if kind == "raid" and place in self.off:
+                continue                  # its work is in a raid that isn't in the game
             inside = (place or "", kind) if kind in ("dungeon", "raid") else ("", "")
             if kind == "dungeon":
                 hours += self.s.dungeon_hours
@@ -870,6 +895,8 @@ class SourceFinder:
                         have.add(iid)
                 if qq != q:
                     kind2, place2 = self._quest_place(qq)
+                    if kind2 == "raid" and place2 in self.off:
+                        groups.add("off")
                     if kind2 in ("dungeon", "raid"):
                         hours += self.s.dungeon_hours if kind2 == "dungeon" else self.s.raid_hours
                         groups.add("group" if kind2 == "dungeon" else "raid")
@@ -880,6 +907,8 @@ class SourceFinder:
                 gold += cost
                 groups.add(g)
                 flags.append(flag)
+            if "off" in groups:
+                continue                  # needs something only a raid that's off has
             group = next(g for g in ("raid", "pvp", "group", "solo") if g in groups)
             where = title + (f" (level {qlvl})" if qlvl else "")
             out.append(Source("quest", where, "quest reward", hours, gold=gold, group=group,
@@ -1202,6 +1231,9 @@ def _inside(src: Source) -> bool:
             and not src.instance.startswith("instance map") and src.hours > 0)
 
 
+OFF_FLAG = "only from a raid that's off:"
+
+
 # players a raid is run with (Classic sizes; anything else is just "raid")
 RAID_SIZES = {"Zul'Gurub": "20-man", "Ruins of Ahn'Qiraj": "20-man", "Molten Core": "40-man",
               "Onyxia's Lair": "40-man", "Blackwing Lair": "40-man",
@@ -1209,8 +1241,7 @@ RAID_SIZES = {"Zul'Gurub": "20-man", "Ruins of Ahn'Qiraj": "20-man", "Molten Cor
 
 
 def all_places() -> list[tuple[str, str]]:
-    """(kind, name) of every dungeon (wings and halves as they're run) and Classic
-    raid. Forever's own raids have no spawn data yet, so their loot can't be placed."""
+    """(kind, name) of every dungeon (wings and halves as they're run) and raid."""
     out = []
     for name, kind in INSTANCES.values():
         if kind == "dungeon":
@@ -1219,6 +1250,7 @@ def all_places() -> list[tuple[str, str]]:
             out += [("dungeon", p) for p in parts]
         elif kind == "raid":
             out.append(("raid", name))
+    out += [("raid", n) for n in FOREVER_RAIDS]
     return sorted(set(out), key=lambda x: (x[0] == "raid", x[1]))
 
 
@@ -1899,7 +1931,8 @@ def find_upgrades(fdb: ForeverDB, char: Character, cache: ItemCache, market: Mar
         "slots": slots,
         "dungeons": dungeon_plan([e for e in in_dungeons if _dungeon(e[3])], s),
         "instances": instance_loot(in_dungeons, s),
-        "places": [{"kind": k, "name": n} for k, n in all_places()],
+        "places": [{"kind": k, "name": n, **({"off": True} if n in s.off else {})}
+                   for k, n in all_places()],
         "owned_gear": _owned_rows(char, [it for it in worn_char.gear.values() if it is not None]
                                   + list(owned or []), weights),
         "pinned": _pinned_rows(fdb, char, worn_char, cache, market, finder, weights,

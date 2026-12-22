@@ -304,6 +304,20 @@ class Sources(unittest.TestCase):
         self.assertFalse(U._dungeon(quest))
         self.assertTrue(U._dungeon(dun))
 
+    def test_a_raid_thats_off_gives_nothing(self):
+        self.assertTrue(self.f.find(7))                   # the quest needs a raid boss's head
+        f = U.SourceFinder(self.fdb, self.char, self.market, U.Settings(raids_off="Molten Core"))
+        self.assertEqual(f.find(3), [])                   # its drop
+        self.assertEqual(f.find(51), [])
+        self.assertEqual(f.find(7), [])                   # and the quest that needs its loot
+        self.assertTrue(f.find(2))                        # dungeons are untouched
+        # other raids stay
+        f = U.SourceFinder(self.fdb, self.char, self.market,
+                           U.Settings(raids_off="Naxxramas|Blackwing Lair"))
+        self.assertTrue(f.find(3))
+        self.assertEqual(U.Settings(raids_off="Naxxramas| Blackwing Lair ").off,
+                         {"Naxxramas", "Blackwing Lair"})
+
     def test_raid_drop_is_marked_raid_and_filtered_by_default(self):
         src = self.f.find(3)[0]
         self.assertEqual(src.group, "raid")
@@ -541,6 +555,13 @@ class TierTokenTest(unittest.TestCase):
 
     def test_no_known_drop_no_source(self):
         self.assertEqual(self.f.find(280971), [])
+
+    def test_token_raid_off(self):
+        f = U.SourceFinder(self.fdb, self.char, U.Market(), U.Settings(raids_off="Onyxia's Lair"))
+        self.assertEqual(f.find(280977), [])
+        f = U.SourceFinder(self.fdb, self.char, U.Market(), U.Settings(raids_off="Hyjal Summit"))
+        self.assertEqual(f.find(280976), [])
+        self.assertTrue(f.find(280977))
 
     def test_other_classes_never_see_it(self):
         mage = character()

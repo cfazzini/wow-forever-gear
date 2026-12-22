@@ -306,6 +306,9 @@
   .hidebtn:hover, .hidebtn:focus-visible { color: var(--warn); text-decoration: underline; }
   .hiderow .hidebtn { border: 1px solid var(--line); border-radius: 5px; padding: 2px 8px; text-decoration: none; margin-right: 6px; }
   .hiderow { margin-top: 8px; }
+  #raidList { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; margin-top: 6px; }
+  #raidList label { display: flex; gap: 6px; align-items: center; }
+  #raidList label.off { color: var(--muted); }
   #hiddenList { max-height: 220px; overflow: auto; margin: 4px 0 0; padding: 0; list-style: none; }
   #hiddenList li { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; padding: 2px 0; }
   /* admin panel (hosted mode) */
@@ -365,6 +368,11 @@
             <option value="dtps">Damage taken</option></select></label>
         <label class="chk" title="One sim per stat, for your character as geared: what a point of each is worth to you. Measured again when your gear changes."><input type="checkbox" id="simW"> Stat weights measured in WoWSims</label>
         <button class="primary" id="applyBtn">Apply</button>
+        <div id="raidsBox" class="small" style="border-top:1px solid var(--line, #333);padding-top:8px;margin-top:4px">
+          <b id="raidsHead">Raids in the game</b>
+          <div class="muted">Untick a raid WoW Forever doesn't have yet: nothing from it is suggested (its drops, tier tokens, quests or reputation), whether or not raids are included.</div>
+          <div id="raidList"></div>
+        </div>
         <div id="weightsBox" class="small" style="border-top:1px solid var(--line, #333);padding-top:8px;margin-top:4px"></div>
         <div id="hiddenBox" class="small" style="border-top:1px solid var(--line, #333);padding-top:8px;margin-top:4px">
           <b id="hiddenHead">Hidden items</b>
@@ -602,6 +610,7 @@ async function loadStatus() {
   if (!status.keys) pills.push(`<span class="pill warn">No Blizzard API keys</span>`);
   $("pills").innerHTML = pills.join("");
   renderHidden();
+  renderRaids();
   const banner = $("setupBanner"), setup = [];
   if (HOSTED()) {
     $("quitBtn").textContent = `Sign out (${status.hosted.user})`;
@@ -845,6 +854,32 @@ async function setHidden(id, name, hide) {
   if (hide) { dropFromData(id); render(); refreshDungeons(); }
   else run(false);              // it has to be looked up again to come back
 }
+// raids that aren't in WoW Forever yet: turned off, nothing from them is suggested
+function renderRaids() {
+  const all = (status && status.raids) || [], off = new Set((status && status.raids_off) || []);
+  $("raidsHead").textContent = off.size ? `Raids in the game (${off.size} off)` : "Raids in the game";
+  $("raidList").innerHTML = all.map((n) => `<label class="${off.has(n) ? "off" : ""}"><input type="checkbox" data-raid="${esc(n)}" ${off.has(n) ? "" : "checked"}> ${esc(n)}</label>`).join("");
+}
+async function setRaidOff(name, off) {
+  showError("");
+  try {
+    const r = await api("/api/raids_off", POST({name, off}));
+    status.raids_off = r.raids_off;
+  } catch (e) { showError(e.message); renderRaids(); return; }
+  renderRaids();
+  if (data) run(false, true);
+}
+document.addEventListener("change", (e) => {
+  const b = e.target.closest && e.target.closest("[data-raid]");
+  if (b) setRaidOff(b.dataset.raid, !b.checked);
+});
+document.addEventListener("click", (e) => {
+  const b = e.target.closest && e.target.closest("[data-raidoff]");
+  if (!b) return;
+  e.preventDefault();
+  if (confirm(`Turn ${b.dataset.raidoff} off? Nothing from it will be suggested until you tick it again under Filters → Raids in the game.`))
+    setRaidOff(b.dataset.raidoff, true);
+});
 function renderHidden() {
   const list = (status && status.hidden) || [];
   $("hiddenHead").textContent = `Hidden items (${list.length})`;
@@ -1020,11 +1055,13 @@ function dunLoot(d) {
   const opt = (x) => `<option value="${esc(x.kind + "|" + x.name)}" ${x === d ? "selected" : ""}>${esc(x.name)} · ${x.count} upgrade${x.count === 1 ? "" : "s"}${x.kind === "dungeon" && x.ev ? ` · ~+${x.ev} pts/run` : ""}</option>`;
   const dun = ds.filter((x) => x.kind === "dungeon"), raid = ds.filter((x) => x.kind === "raid");
   const has = new Set(ds.map((x) => x.kind + "|" + x.name));
-  const none = (data.places || []).filter((x) => !has.has(x.kind + "|" + x.name));
+  const none = (data.places || []).filter((x) => !x.off && !has.has(x.kind + "|" + x.name));
+  const offs = (data.places || []).filter((x) => x.off);
   const pick = `<select id="dunPick" aria-label="Dungeon or raid">
       ${dun.length ? `<optgroup label="Dungeons (best run first)">${dun.map(opt).join("")}</optgroup>` : ""}
       ${raid.length ? `<optgroup label="Raids">${raid.map(opt).join("")}</optgroup>` : ""}
-      ${none.length ? `<optgroup label="No upgrades for you">${none.map((x) => `<option disabled>${esc(x.name)}${x.kind === "raid" ? " (raid)" : ""}</option>`).join("")}</optgroup>` : ""}</select>`;
+      ${none.length ? `<optgroup label="No upgrades for you">${none.map((x) => `<option disabled>${esc(x.name)}${x.kind === "raid" ? " (raid)" : ""}</option>`).join("")}</optgroup>` : ""}
+      ${offs.length ? `<optgroup label="Turned off (not in WoW Forever yet)">${offs.map((x) => `<option disabled>${esc(x.name)}</option>`).join("")}</optgroup>` : ""}</select>`;
   const bySlot = state.dunSort === "slot";
   const slotIdx = (sl) => { const i = (data.slots || []).findIndex((x) => GROUP(x.slot) === GROUP(sl)); return i < 0 ? 99 : i; };
   const items = [...d.items].sort((a, b) => bySlot ? slotIdx(a.slot) - slotIdx(b.slot) || b.gain - a.gain : b.gain - a.gain);
@@ -1042,7 +1079,7 @@ function dunLoot(d) {
   return `<div style="margin-top:10px">
     <div class="row" style="gap:8px">${pick}<span class="grow"></span>
       <div class="seg" role="group" aria-label="Order"><button data-dsort="gain" aria-pressed="${!bySlot}">Biggest first</button><button data-dsort="slot" aria-pressed="${bySlot}">By slot</button></div></div>
-    <p class="note" style="margin:8px 0 0">${note}</p>
+    <p class="note" style="margin:8px 0 0">${note}${d.kind === "raid" ? ` <button class="link small" data-raidoff="${esc(d.name)}">Not in WoW Forever yet? Turn it off</button>` : ""}</p>
     <table><thead><tr><th>Upgrade</th><th>Slot</th><th class="num">Gain</th><th class="num">Chance</th><th>From</th><th></th></tr></thead><tbody>
     ${items.map((x) => { const row = all.find((c) => c.item.id === x.item.id);
       const url = iconUrl(x.item);
