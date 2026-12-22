@@ -166,6 +166,10 @@ class App:
         return self._own("raids_off.json")           # raids you've turned off (not in the game yet)
 
     @property
+    def spec_sets_path(self) -> Path:
+        return self._own("spec_sets.json")           # equipment set to use for each character & spec
+
+    @property
     def talents_path(self) -> Path:
         return self._own("talents.json")             # talent builds you saved, per character & spec
 
@@ -465,6 +469,32 @@ class App:
             tmp.replace(self.raids_off_path)
         return {"raids_off": sorted(have)}
 
+    def spec_sets(self) -> dict[str, str]:
+        try:
+            raw = json.loads(self.spec_sets_path.read_text())
+        except (OSError, ValueError):
+            return {}
+        return {k: v for k, v in raw.items() if isinstance(v, str)} if isinstance(raw, dict) else {}
+
+    def set_spec_set(self, slug: str, role: str, name: str) -> dict:
+        """Measure this spec against an Equipment Manager set ("" = what you wear)."""
+        if not slug or not role:
+            raise ValueError("Import a character first.")
+        if role not in G.ROLE_LABELS:
+            raise ValueError(f"{role} isn't a spec the gear finder knows")
+        with self._hidden_lock:
+            have = self.spec_sets()
+            key = f"{slug}|{role}"
+            if name:
+                have[key] = name[:80]
+            else:
+                have.pop(key, None)
+            self.spec_sets_path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.spec_sets_path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(have, indent=1))
+            tmp.replace(self.spec_sets_path)
+        return {"spec_set": name}
+
     def _settings(self, over: dict) -> U.Settings:
         """The search settings: the filters asked for, and the raids you've turned off."""
         return U.Settings.from_config(self.cfg, **{**over, "raids_off": "|".join(self.raids_off())})
@@ -690,6 +720,21 @@ class App:
             owned, notes = U.owned_items(self.fdb, char, inv.owned, self.cache, api,
                                          self.simdata)
         role_ = role or G.role_for(char.cls, char.spec)
+        # Equipment Manager sets: each as the gear you'd have on with it equipped, and
+        # the one chosen for this spec (if any) stands in for what you wear
+        set_gear: dict[str, dict] = {}
+        if inv is not None and inv.sets:
+            self._step("Reading your equipment sets ...")
+            for name, items in inv.sets.items():
+                set_gear[name] = self._set_gear(char, items, api)
+        spec_set = self.spec_sets().get(f"{slug}|{role_}")
+        if spec_set in set_gear:
+            worn = char.gear
+            char = replace(char, gear=set_gear[spec_set])
+            owned = U.swap_pool(owned, worn, char.gear)
+            worn_from = {**worn_from, "source": "set", "name": spec_set}
+        else:
+            spec_set = None
         measured, weights_info = self._stat_weights(slug, raw, char, role_, s)
         cfg_w = self.cfg.extra.get("weights") or {}
         overrides = {**cfg_w, role_: {**(measured or {}), **(cfg_w.get(role_) or {})}}
@@ -707,6 +752,14 @@ class App:
                                   owned=pool, hidden=set(self.hidden_items()),
                                   pinned=self.pins(slug), have=owned)
             res["owned"]["inventory"] = inv.summary() if inv else None
+            res["owned"]["spec_set"] = spec_set
+            w = res["weights"]
+            res["owned"]["sets"] = [
+                {"name": n, "score": round(sum(G.score(it.stats, w, sl) for sl, it in g.items())
+                                           + G.set_score(g, w), 1),
+                 "gear": {sl: {**it.as_dict(), "score": round(G.score(it.stats, w, sl), 1)}
+                          for sl, it in g.items()}}
+                for n, g in sorted(set_gear.items())]
             res["owned"]["worn_from"] = worn_from
             res["owned"]["notes"] = notes
             res["bis_info"] = self._bis_tags(char.cls, res)
@@ -1156,6 +1209,22 @@ class App:
                 "warnings": simmer.warnings + r["warnings"]}
 
     # -- enchants ---------------------------------------------------------------
+    def _set_gear(self, char, items: dict, api) -> dict:
+        """The gear you'd wear with an equipment set on: its items, nothing in a slot it
+        leaves empty, and what you wear in slots it ignores."""
+        got, _ = U.addon_gear(self.fdb, char, {sl: o for sl, o in items.items() if o is not None},
+                              self.cache, api, self.simdata)
+        gear = dict(char.gear)
+        for sl, o in items.items():
+            if o is None:
+                gear.pop(sl, None)
+            elif sl in got:
+                gear[sl] = got[sl]
+        mh = gear.get("MAIN_HAND")
+        if mh is not None and mh.kind == "TWO_HAND" and "OFF_HAND" not in items:
+            gear.pop("OFF_HAND", None)
+        return {sl: it for sl, it in gear.items() if it is not None}
+
     def _enchant_slots(self, char, base: dict, weights: dict) -> list[tuple]:
         """(slot, item, options) for every piece that can take an enchant worth having."""
         sd = self.simdata
@@ -1790,6 +1859,9 @@ def route(app: App, method: str, url: str, body: dict | None = None) -> tuple[in
         iid = int(raw_id) if raw_id.isdigit() else 0
         return _call(lambda: app.set_hidden(iid, str(body.get("name") or ""),
                                             body.get("hidden", True) is not False))
+    if path == "/api/spec_set":
+        return _call(lambda: app.set_spec_set(str(body.get("slug") or ""), str(body.get("role") or ""),
+                                              str(body.get("name") or "")))
     if path == "/api/raids_off":
         return _call(lambda: app.set_raid_off(str(body.get("name") or ""),
                                               body.get("off", True) is not False))

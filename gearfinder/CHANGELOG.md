@@ -4,6 +4,11 @@ The site shows this list under "What's new". Newest first; each version is
 `## VERSION — DATE`, then one line per change. Lines starting "Admins:" are only shown
 to the site's admins.
 
+## 1.17.0 — 2026-12-22
+- Equipment sets: the Gear Finder Sync addon (version 1.2.0) now records the sets you saved in the game's Equipment Manager. Reinstall the addon, then /reload.
+- Each set is a view on the gear sheet, next to Wearing and Best, with its points (set bonuses included) and "Sim this gear".
+- Pick a set for each spec with "Gear for ..." above the gear sheet (for example your bear set for a feral tank): upgrades, points and sims for that spec are then measured against the set instead of what you happen to be wearing. What you wear that isn't in the set counts as gear you own.
+
 ## 1.16.2 — 2026-12-22
 - Admins: when an update changes how WoWSims data is saved, the site downloads the same WoWSims version again by itself when it starts (about a minute), so there's no need to press Download WoWSims. While it does, the sim pages say so.
 

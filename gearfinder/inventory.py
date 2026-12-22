@@ -176,6 +176,9 @@ class Inventory:
     bank_time: int = 0
     source: str = ""
     currency: dict[int, int] = field(default_factory=dict)   # item id -> count, bags + bank
+    # Equipment Manager sets: name -> {slot: item, or None for a slot the set leaves
+    # empty}. Slots the set ignores aren't there (they keep what you wear).
+    sets: dict[str, dict[str, OwnedItem | None]] = field(default_factory=dict)
 
     @property
     def owned(self) -> list[OwnedItem]:
@@ -188,14 +191,17 @@ class Inventory:
     def summary(self) -> dict:
         return {"name": self.name, "bags": len(self.bags), "bank": len(self.bank),
                 "bags_time": self.bags_time or None, "bank_time": self.bank_time or None,
-                "source": self.source, "currency": {str(k): v for k, v in self.currency.items()}}
+                "source": self.source, "currency": {str(k): v for k, v in self.currency.items()},
+                "sets": sorted(self.sets)}
 
     def to_json(self) -> dict:
         return {"name": self.name, "cls": self.cls, "level": self.level,
                 "equipped": {k: v.as_dict() for k, v in self.equipped.items()},
                 "bags": [x.as_dict() for x in self.bags], "bank": [x.as_dict() for x in self.bank],
                 "bags_time": self.bags_time, "bank_time": self.bank_time, "source": self.source,
-                "currency": {str(k): v for k, v in self.currency.items()}}
+                "currency": {str(k): v for k, v in self.currency.items()},
+                "sets": {n: {sl: (it.as_dict() if it else None) for sl, it in g.items()}
+                         for n, g in self.sets.items()}}
 
     @classmethod
     def from_json(cls, d: dict) -> "Inventory":
@@ -209,7 +215,18 @@ class Inventory:
                    bank=[item(x) for x in d.get("bank") or []],
                    bags_time=d.get("bags_time", 0), bank_time=d.get("bank_time", 0),
                    source=d.get("source", ""),
-                   currency={int(k): int(v) for k, v in (d.get("currency") or {}).items()})
+                   currency={int(k): int(v) for k, v in (d.get("currency") or {}).items()},
+                   sets={n: {sl: (item(x) if x else None) for sl, x in g.items()}
+                         for n, g in (d.get("sets") or {}).items()})
+
+
+def _set_items(items: dict) -> dict[str, OwnedItem | None]:
+    out: dict[str, OwnedItem | None] = {}
+    for slot, e in items.items():
+        if not isinstance(e, str):
+            continue
+        out[str(slot)] = parse_entry(e, "set", str(slot)) if e else None
+    return out
 
 
 def _from_record(c: dict, source: str) -> Inventory:
@@ -227,6 +244,10 @@ def _from_record(c: dict, source: str) -> Inventory:
             it = parse_entry(e, where) if isinstance(e, str) else None
             if it:
                 getattr(inv, where).append(it)
+    sets = c.get("sets") or []
+    for s in (sets.values() if isinstance(sets, dict) else sets):
+        if isinstance(s, dict) and s.get("name"):
+            inv.sets[str(s["name"])] = _set_items(s.get("items") or {})
     cur = c.get("currency") or {}
     items = cur.items() if isinstance(cur, dict) else enumerate(cur, 1)
     for k, e in items:
@@ -256,6 +277,11 @@ def parse_export(text: str) -> Inventory:
                     bags_time=int(head[4] or 0), bank_time=int(head[5] or 0),
                     source="pasted export")
     for ln in lines[1:]:
+        if ln.startswith("S;"):
+            _, name, slot, entry = (ln.split(";", 3) + ["", "", ""])[:4]
+            if name and slot:
+                inv.sets.setdefault(name, {})[slot] = parse_entry(entry, "set", slot) if entry else None
+            continue
         if ln.startswith("C;"):
             p = (ln.split(";") + ["0", "0", "0"])[1:4]
             if all(x.strip().isdigit() for x in p):

@@ -6,7 +6,8 @@
 -- The bank is only readable while it's open: visit a banker once, then /reload
 -- or log out so WoW writes the file the finder reads. /gfs export shows the
 -- same data as text to paste into the finder instead. It also counts currencies
--- that are items (Tarnished Undermine Reals), for vendors that take them.
+-- that are items (Tarnished Undermine Reals), for vendors that take them, and the
+-- Equipment Manager's sets, so the finder can measure a spec against its set.
 
 local f = CreateFrame("Frame")
 
@@ -89,6 +90,41 @@ local function bankIds()
   return ids
 end
 
+-- the Equipment Manager's sets: {name=..., items={SLOT=entry}}. A slot the set ignores
+-- is left out (it keeps whatever you wear); an empty slot in the set is "".
+local function sets(c)
+  if not (C_EquipmentSet and C_EquipmentSet.GetEquipmentSetIDs) then return nil end
+  local byId = {}
+  local function add(e)
+    local id = e and tonumber(e:match("^item:(%d+)"))
+    if id and not byId[id] then byId[id] = e end
+  end
+  for _, e in pairs(c.equipped or {}) do add(e) end
+  for _, e in ipairs(c.bags or {}) do add(e) end
+  for _, e in ipairs(c.bank or {}) do add(e) end
+  local out = {}
+  for _, setID in ipairs(C_EquipmentSet.GetEquipmentSetIDs() or {}) do
+    local name = C_EquipmentSet.GetEquipmentSetInfo(setID)
+    local ids = C_EquipmentSet.GetItemIDs(setID) or {}
+    local ignored = (C_EquipmentSet.GetIgnoredSlots and C_EquipmentSet.GetIgnoredSlots(setID)) or {}
+    if name then
+      local items = {}
+      for slot, inv in pairs(EQUIP) do
+        if not ignored[inv] then
+          local id = ids[inv]
+          if id and id > 0 then
+            items[slot] = byId[id] or ("item:" .. id .. "~")
+          else
+            items[slot] = ""
+          end
+        end
+      end
+      out[#out + 1] = { name = name, items = items }
+    end
+  end
+  return out
+end
+
 local function update()
   local c = me()
   if not c then return end
@@ -102,6 +138,7 @@ local function update()
     c.bank = scan(bankIds())
     c.bankTime = time()
   end
+  c.sets = sets(c)
   c.currency = c.currency or {}
   for id in pairs(CURRENCY) do
     local e = c.currency[id] or {}
@@ -126,6 +163,7 @@ f:RegisterEvent("BANKFRAME_OPENED")
 f:RegisterEvent("BANKFRAME_CLOSED")
 f:RegisterEvent("PLAYERBANKSLOTS_CHANGED")
 f:RegisterEvent("PLAYER_LOGOUT")
+f:RegisterEvent("EQUIPMENT_SETS_CHANGED")
 f:SetScript("OnEvent", function(_, event)
   if event == "BANKFRAME_OPENED" then
     bankOpen = true
@@ -150,6 +188,10 @@ local function exportText()
   for slot, e in pairs(c.equipped or {}) do lines[#lines + 1] = "E;" .. slot .. ";" .. e end
   for _, e in ipairs(c.bags or {}) do lines[#lines + 1] = "B;;" .. e end
   for _, e in ipairs(c.bank or {}) do lines[#lines + 1] = "K;;" .. e end
+  for _, s in ipairs(c.sets or {}) do
+    local name = (s.name or ""):gsub("[;\n]", " ")
+    for slot, e in pairs(s.items or {}) do lines[#lines + 1] = "S;" .. name .. ";" .. slot .. ";" .. e end
+  end
   for id, e in pairs(c.currency or {}) do
     lines[#lines + 1] = "C;" .. id .. ";" .. (e.bags or 0) .. ";" .. (e.bank or 0)
   end
@@ -203,6 +245,11 @@ SlashCmdList.GEARFINDERSYNC = function(msg)
   local function n(t) return t and #t or 0 end
   print(string.format("|cffe0b44cGear Finder Sync|r: %d items in bags, %d in the bank%s.",
     n(c.bags), n(c.bank), c.bankTime and "" or " (open your bank once to record it)"))
+  if c.sets and #c.sets > 0 then
+    local names = {}
+    for _, s in ipairs(c.sets) do names[#names + 1] = s.name end
+    print("  Equipment sets: " .. table.concat(names, ", "))
+  end
   for id, name in pairs(CURRENCY) do
     local e = (c.currency or {})[id] or {}
     local n = (e.bags or 0) + (e.bank or 0)

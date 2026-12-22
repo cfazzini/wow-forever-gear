@@ -1627,6 +1627,31 @@ def addon_gear(fdb: ForeverDB, char: Character, equipped: dict, cache: ItemCache
     return gear, notes
 
 
+def swap_pool(owned: list[G.Item], worn: dict, now: dict) -> list[G.Item]:
+    """Bag and bank gear once `now` (an equipment set) is the gear you count as worn:
+    the set's pieces leave the pool, and what you really wear that isn't in the set
+    joins it."""
+    from collections import Counter
+    # set pieces you aren't wearing are in your bags or bank: take them out of the pool
+    taken = (Counter(it.id for it in now.values() if it is not None)
+             - Counter(it.id for it in worn.values() if it is not None))
+    pool = []
+    for it in owned:
+        if taken[it.id] > 0:
+            taken[it.id] -= 1
+            continue
+        pool.append(it)
+    in_set = Counter(it.id for it in now.values() if it is not None)
+    for it in worn.values():
+        if it is None:
+            continue
+        if in_set[it.id] > 0:
+            in_set[it.id] -= 1
+        else:
+            pool.append(it)
+    return pool
+
+
 def best_set(char: Character, pool: list[G.Item], weights) -> dict[str, G.Item | None]:
     """The highest-scoring gear among what's worn and `pool` (bags, bank). Ties
     keep what's worn. Rings and trinkets aren't doubled up (most are unique)."""

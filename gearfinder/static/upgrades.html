@@ -157,7 +157,9 @@
   .doll .mid .st { display: flex; justify-content: space-between; gap: 6px; }
   .doll .mid .st b { font-variant-numeric: tabular-nums; }
   .doll .mid .d { font-size: 11px; margin-left: 3px; }
-  .side .viewseg { display: flex; margin-bottom: 8px; }
+  .side .viewseg { display: flex; flex-wrap: wrap; margin-bottom: 8px; }
+  .specset { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; font-size: 12px; }
+  .specset select { flex: 1; min-width: 0; font-size: 12px; padding: 3px 6px; }
   .side .viewseg button { flex: 1; font-size: 12px; padding: 5px 6px; }
   .side .hint { font-size: 12px; color: var(--muted); margin-top: 8px; text-align: center; }
 
@@ -426,6 +428,7 @@
 
   <div id="result" class="layout hidden">
     <aside class="side">
+      <div class="specset hidden" id="specSet"></div>
       <div class="seg viewseg" id="sheetView" role="group" aria-label="Which gear to show"></div>
       <div class="doll" id="doll"></div>
       <div class="hint" id="sheetHint"></div>
@@ -1537,17 +1540,40 @@ const KIND_NAMES = {ONE_HAND: "One-Hand", TWO_HAND: "Two-Hand", MAIN_HAND_ONLY: 
 // two views: what you wear, and the best you can have: the best set from what you own
 // (the sim's pick when it has run, else by points) with the items on your plan put on
 function sheetViews() {
-  const worn = data.worn || {};
-  const v = [{id: "worn", label: "Wearing", gear: worn}];
+  const worn = data.worn || {}, o = data.owned || {};
+  const v = [{id: "worn", label: o.spec_set ? `Set: ${o.spec_set}` : "Wearing", gear: worn}];
   let owned = {};
   if (data.owned.sim && data.owned.sim.gear) owned = data.owned.sim.gear;
   else for (const s of data.slots) if (s.current) owned[s.slot] = s.current;
   const best = planGear(owned);
   if (G_ALL.some((sl) => (best[sl] || {}).id !== (worn[sl] || {}).id)) v.push({id: "best", label: "Best", gear: best});
+  // your Equipment Manager sets (not the one this spec is already measured against)
+  for (const st of o.sets || []) if (st.name !== o.spec_set)
+    v.push({id: "set:" + st.name, label: st.name, gear: st.gear, set: st});
   return v;
 }
 // older saves may hold "sim" or "plan", which are now part of "best"
-const currentView = () => { const v = sheetViews(), id = state.sheet === "worn" ? "worn" : "best"; return v.find((x) => x.id === id) || v[0]; };
+const currentView = () => {
+  const v = sheetViews();
+  return v.find((x) => x.id === state.sheet) || (state.sheet === "worn" ? v[0] : v.find((x) => x.id === "best")) || v[0];
+};
+
+// which gear this spec is measured against: what you wear, or one of your equipment sets
+function renderSpecSet() {
+  const el = $("specSet"), o = data.owned || {}, sets = o.sets || [];
+  el.classList.toggle("hidden", !sets.length);
+  if (!sets.length) { el.innerHTML = ""; return; }
+  el.innerHTML = `<label for="specSetPick" title="Upgrades, points and sims for this spec are measured against this gear">Gear for ${esc(data.role_label)}:</label>
+    <select id="specSetPick"><option value="">What you wear</option>
+      ${sets.map((st) => `<option value="${esc(st.name)}" ${st.name === o.spec_set ? "selected" : ""}>Set: ${esc(st.name)}</option>`).join("")}</select>`;
+  $("specSetPick").onchange = async (e) => {
+    showError("");
+    try { await api("/api/spec_set", POST({slug: state.slug, role: data.role, name: e.target.value})); }
+    catch (err) { showError(err.message); return; }
+    state.sheet = "worn"; save();
+    run(false, true);
+  };
+}
 
 // the best gain waiting for this exact slot
 function slotGain(sl) {
@@ -1587,9 +1613,11 @@ function dollMid(gear, worn, view) {
   };
   const o = data.owned, sim = o.sim;
   const nPlan = planRows().length;
-  const score = view === "best" ? `${+(o.best_score + planPts(planRows())).toFixed(1)} pts` : `${o.worn_score} pts`;
+  const score = view === "best" ? `${+(o.best_score + planPts(planRows())).toFixed(1)} pts`
+    : String(view).startsWith("set:") ? `${((o.sets || []).find((x) => "set:" + x.name === view) || {}).score} pts` : `${o.worn_score} pts`;
   let simLine = "";
-  if (view === "worn") simLine = sim ? `${sim.worn} ${metricShort(sim.metric)}` : "";
+  if (String(view).startsWith("set:")) simLine = "";
+  else if (view === "worn") simLine = sim ? `${sim.worn} ${metricShort(sim.metric)}` : "";
   else if (sim && !nPlan) simLine = `${sim.best} ${metricShort(sim.metric)}`;
   else if (!nPlan && data.sim && data.sim.baseline) simLine = `${data.sim.baseline.value} ${metricShort(data.sim.metric)}`;
   return `<div class="mid"><h4>${esc(data.role_label)}</h4>
@@ -1628,7 +1656,8 @@ function renderSheetSim(view) {
   if (!canSim()) { el.classList.add("hidden"); return; }
   el.classList.remove("hidden");
   const r = sheetSims[gearSig(view.gear)];
-  const what = view.id === "worn" ? "what you wear" : planRows().length ? "your best gear with the plan" : "the best of what you own";
+  const what = view.id === "worn" ? (data.owned.spec_set ? `your ${data.owned.spec_set} set` : "what you wear")
+    : view.set ? `your ${view.set.name} set` : planRows().length ? "your best gear with the plan" : "the best of what you own";
   let res = "";
   if (r) {
     const lab = metricShort(r.metric), f = (v) => (+v).toFixed(1);
@@ -1663,6 +1692,7 @@ async function simSheet(view) {
 let sheetItems = {};
 function renderSheet() {
   renderWeights();
+  renderSpecSet();
   const views = sheetViews(), view = currentView();
   $("sheetView").innerHTML = views.length > 1 ? views.map((v) => `<button aria-pressed="${v.id === view.id}" data-v="${v.id}">${esc(v.label)}</button>`).join("") : "";
   $("sheetView").classList.toggle("hidden", views.length < 2);
@@ -1680,8 +1710,11 @@ function renderSheet() {
     : `What you wear: Blizzard's profile (${ago(wf.time)}; it updates after you log out). `;
   const nPlan = view.id === "worn" ? 0 : G_ALL.filter((sl) => g[sl] && g[sl].where === "plan" && (g[sl].id !== (w[sl] || {}).id)).length;
   const nOwn = n - nPlan;
-  $("sheetHint").innerHTML = view.id === "worn" ? esc(src + "Green numbers: the biggest upgrade for that slot. Click a slot to see all its options.")
-    : `The best you can have: ${n} change${n === 1 ? "" : "s"} from what you wear.
+  const base = data.owned.spec_set ? `your ${data.owned.spec_set} set` : "what you wear";
+  const src2 = data.owned.spec_set ? `${data.role_label} is measured against your ${data.owned.spec_set} set (Equipment Manager), not what you wear. ` : src;
+  $("sheetHint").innerHTML = view.id === "worn" ? esc(src2 + "Green numbers: the biggest upgrade for that slot. Click a slot to see all its options.")
+    : view.set ? esc(`Your ${view.set.name} set (Equipment Manager): ${n} change${n === 1 ? "" : "s"} from ${base}, outlined in gold. Set bonuses count in its points.`)
+    : `The best you can have: ${n} change${n === 1 ? "" : "s"} from ${esc(base)}.
       ${nOwn ? `<span class="sheet-key" style="background:var(--accent)"></span>${nOwn} you already own${data.owned.sim && data.owned.sim.gear ? " (picked by the sim)" : ""}.` : ""}
       ${nPlan ? `<span class="sheet-key" style="background:#5aa9ff"></span>${nPlan} from your plan.` : planRows().length ? "" : " Add upgrades to your plan to see them here too."}`;
   renderSheetSim(view);
@@ -2386,7 +2419,7 @@ function invPanel() {
   const o = data.owned, inv = o.inventory;
   $("invSum").textContent = inv ? `Bags & bank: ${inv.bags} in bags, ${inv.bank} in the bank` : "Bags & bank: not synced";
   $("invBox").innerHTML = `
-    ${inv ? `<p>${inv.bags} pieces in bags (${ago(inv.bags_time)}), ${inv.bank} in the bank (${inv.bank_time ? ago(inv.bank_time) : "never opened"})${(inv.currency || {})["226404"] != null ? `, ${inv.currency["226404"]} Tarnished Undermine Reals` : ""} <span class="muted">· ${esc(inv.source)}</span></p>` : ""}
+    ${inv ? `<p>${inv.bags} pieces in bags (${ago(inv.bags_time)}), ${inv.bank} in the bank (${inv.bank_time ? ago(inv.bank_time) : "never opened"})${(inv.currency || {})["226404"] != null ? `, ${inv.currency["226404"]} Tarnished Undermine Reals` : ""}${(inv.sets || []).length ? `, equipment sets: ${inv.sets.map(esc).join(", ")}` : ""} <span class="muted">· ${esc(inv.source)}</span></p>` : ""}
     ${(o.notes || []).length ? `<ul class="flags">${o.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
     <p class="muted">Blizzard's API only shows what you wear. The <b>Gear Finder Sync</b> addon records your bags and bank
       (open the bank once, then <code>/reload</code>)${HOSTED() ? "" : `; its saved file is read automatically${status.addon_files.length ? "" : " once WoW has written it"}`}.

@@ -31,6 +31,16 @@ GearFinderSyncDB = {
 			["bank"] = {
 				"item:12776::::::-13087:::60::::~Enchanted \"Battle\" Hammer", -- [1]
 			},
+			["sets"] = {
+				{
+					["name"] = "Boomkin",
+					["items"] = {
+						["HEAD"] = "item:252561::::::::60::::~Living Crown",
+						["LEGS"] = "item:252486:2544:::::::60::::~Ironfeather Leggings",
+						["OFF_HAND"] = "",
+					},
+				}, -- [1]
+			},
 			["currency"] = {
 				[226404] = {
 					["bags"] = 31,
@@ -75,6 +85,10 @@ class InventoryTest(unittest.TestCase):
         self.assertEqual(fuzz.equipped["HEAD"].item_id, 252561)
         self.assertEqual(fuzz.updated, 1797550000)
         self.assertEqual(fuzz.currency, {226404: 43})
+        boom = fuzz.sets["Boomkin"]
+        self.assertEqual((boom["LEGS"].item_id, boom["LEGS"].enchant), (252486, 2544))
+        self.assertIsNone(boom["OFF_HAND"])                 # the set leaves it empty
+        self.assertNotIn("CHEST", boom)                     # ignored: keeps what you wear
         self.assertTrue(I.matches(fuzz, "Fuzz Dio", "fuzz-dio"))
         other = next(i for i in invs if i.name == "Other")
         self.assertFalse(I.matches(other, "Fuzz Dio", "fuzz-dio"))
@@ -86,10 +100,14 @@ class InventoryTest(unittest.TestCase):
                 "E;HEAD;item:252561::::::::60::::~Living Crown\n"
                 "B;;item:252486::::::::60::::~Ironfeather Leggings\n"
                 "K;;item:12776::::::::60::::~Enchanted Battlehammer\n"
-                "C;226404;20;5\n")
+                "C;226404;20;5\n"
+                "S;Bear Tank;LEGS;item:252486::::::::60::::~Ironfeather Leggings\n"
+                "S;Bear Tank;OFF_HAND;\n")
         inv = I.parse_export(text)
         self.assertEqual((len(inv.bags), len(inv.bank)), (1, 1))
         self.assertEqual(inv.currency, {226404: 25})
+        self.assertEqual(inv.sets["Bear Tank"]["LEGS"].item_id, 252486)
+        self.assertIsNone(inv.sets["Bear Tank"]["OFF_HAND"])
         self.assertEqual(inv.bank[0].where, "bank")
         with self.assertRaises(ValueError):
             I.parse_export("hello")
@@ -100,7 +118,20 @@ class InventoryTest(unittest.TestCase):
             self.assertEqual(got.bank[0].item_id, 12776)
             self.assertEqual(got.currency, {226404: 25})
             self.assertEqual(got.summary()["currency"], {"226404": 25})
+            self.assertEqual(got.sets["Bear Tank"]["LEGS"].item_id, 252486)
+            self.assertIsNone(got.sets["Bear Tank"]["OFF_HAND"])
+            self.assertEqual(got.summary()["sets"], ["Bear Tank"])
             self.assertIsNone(store.load("someone-else", "Someone Else"))
+
+
+class SwapPoolTest(unittest.TestCase):
+    def test_set_pieces_leave_the_pool_and_worn_joins_it(self):
+        helm, legs, old_legs, ring = (G.Item(1, "Helm", kind="HEAD"), G.Item(2, "Set Legs", kind="LEGS"),
+                                      G.Item(3, "Worn Legs", kind="LEGS"), G.Item(4, "Ring", kind="FINGER"))
+        worn = {"HEAD": helm, "LEGS": old_legs}
+        now = {"HEAD": helm, "LEGS": legs}                 # the set keeps the helm, swaps the legs
+        pool = U.swap_pool([legs, ring], worn, now)
+        self.assertEqual(sorted(it.id for it in pool), [3, 4])
 
 
 def char_with(gear, cls_id=11):
