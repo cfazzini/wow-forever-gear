@@ -317,6 +317,19 @@ class DbLayoutTest(unittest.TestCase):
             self.assertEqual(sl["suffixes"]["12718"]["st"], {"2": 6666, "3": 6666}, new)
 
 
+class StaleDataTest(unittest.TestCase):
+    def test_stale_version(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d)
+            self.assertIsNone(W.stale_version(f))                       # not installed
+            (f / "meta.json").write_text(json.dumps({"format": W.FORMAT - 1, "version": "v1.0.85"}))
+            self.assertIsNone(W.stale_version(f))                       # no wowsimcli
+            W._exe(f).write_text("")
+            self.assertEqual(W.stale_version(f), "v1.0.85")
+            (f / "meta.json").write_text(json.dumps({"format": W.FORMAT, "version": "v1.0.85"}))
+            self.assertIsNone(W.stale_version(f))                       # current
+
+
 class FakePlanSimmer(W.Simmer):
     """A Simmer whose "sim" adds up item values, so plans can be checked without
     wowsimcli. Ring 21 is worth 1 more in FINGER_1 than in FINGER_2."""

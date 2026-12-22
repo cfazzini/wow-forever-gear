@@ -4,6 +4,9 @@ The site shows this list under "What's new". Newest first; each version is
 `## VERSION — DATE`, then one line per change. Lines starting "Admins:" are only shown
 to the site's admins.
 
+## 1.16.2 — 2026-12-22
+- Admins: when an update changes how WoWSims data is saved, the site downloads the same WoWSims version again by itself when it starts (about a minute), so there's no need to press Download WoWSims. While it does, the sim pages say so.
+
 ## 1.16.1 — 2026-12-22
 - "First, equip what you already own" goes away once you press "Show on gear sheet" (the Best view on the sheet shows the same set). It comes back if the set changes, for example after new loot.
 

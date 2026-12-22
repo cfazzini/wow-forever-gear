@@ -123,6 +123,20 @@ def _asset_name() -> str:
     return f"wowsimcli_{system}_{arch}.zip"
 
 
+def stale_version(folder: str | Path) -> str | None:
+    """The WoWSims version installed in `folder` when its saved data is in an older
+    format than this app reads (an update changed it): download that version again.
+    None when it's current or not installed."""
+    folder = Path(folder)
+    try:
+        meta = json.loads((folder / "meta.json").read_text())
+    except (OSError, ValueError):
+        return None
+    if meta.get("format") == FORMAT or not _exe(folder).exists():
+        return None
+    return meta.get("version") or "latest"
+
+
 def _exe(folder: Path) -> Path:
     return folder / ("wowsimcli.exe" if platform.system() == "Windows" else "wowsimcli")
 

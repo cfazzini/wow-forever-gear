@@ -88,6 +88,30 @@ class App:
         self.lock = threading.Lock()
         self._last_step = ""
         self.progress = {"busy": False, "message": "", "done": 0, "total": 0}
+        self._sim_update_lock = threading.Lock()
+        self.sim_refreshing = False
+        if W.stale_version(self.sim_path):
+            threading.Thread(target=self._refresh_stale_wowsims, daemon=True,
+                             name="wowsims-refresh").start()
+
+    def _refresh_stale_wowsims(self) -> None:
+        """An update changed how WoWSims data is saved: download the same version
+        again, so nobody has to press Download WoWSims after updating."""
+        version = W.stale_version(self.sim_path)
+        if not version:
+            return
+        with self._sim_update_lock:
+            self.sim_refreshing = True
+            try:
+                log.info("WoWSims %s was saved by an older version of this app: downloading it again ...", version)
+                W.update(self.sim_path, log=lambda m: log.info("  %s", m),
+                         tag=None if version == "latest" else version)
+                self._sim = None
+                log.info("WoWSims %s is ready again.", version)
+            except Exception as e:  # noqa: BLE001 - the Download WoWSims button still works
+                log.warning("Couldn't download WoWSims again (%s); use Download WoWSims on the page.", e)
+            finally:
+                self.sim_refreshing = False
 
     # -- shared resources
     @property
@@ -162,6 +186,7 @@ class App:
         return {"foreverdb": fdb, "characters": chars, "hidden": self._hidden_list(),
                 "raids": sorted(RAID_NAMES), "raids_off": self.raids_off(),
                 "wowsims": ({"version": sd.version, "specs": sd.specs} if sd else None),
+                "wowsims_updating": self.sim_refreshing,
                 "keys": self.has_keys, "keys_from": self.cfg.keys_from,
                 "config_path": self.cfg.path, "data_dir": self.cfg.data_dir, "app": app_mode(),
                 "prices": ({"source": "Forever Profiteer", "site": P.SITE}
@@ -1641,7 +1666,8 @@ class App:
             out["foreverdb"] = self.fdb.build
         if what in ("all", "sim"):
             self._step("Downloading WoWSims ...")
-            out["wowsims"] = W.update(self.sim_path, log=lambda m: self._step(m))
+            with self._sim_update_lock:
+                out["wowsims"] = W.update(self.sim_path, log=lambda m: self._step(m))
             self._sim = None
         return out
 

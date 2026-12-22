@@ -1816,6 +1816,10 @@ function evalPane(el) {
 
 function noSimHere() {
   const info = data.sim_info || {}, el = $("evBody");
+  if (!info.available && status && status.wowsims_updating) {
+    el.innerHTML = `<div class="card muted">WoWSims is being downloaded again after an update (a minute or two). Reload the page in a moment.</div>`;
+    return true;
+  }
   if (!info.available && !ADMIN()) {
     el.innerHTML = `<div class="card muted">WoWSims isn't installed on this site yet. Ask whoever runs it.</div>`;
     return true;
