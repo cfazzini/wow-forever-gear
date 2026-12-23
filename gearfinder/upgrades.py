@@ -1032,8 +1032,14 @@ class SourceFinder:
                 flags.append(f"drop rate unknown (assumed {_pct(p_run)})")
             p_run = min(p_run, 1.0)
             mobs.sort(key=lambda m: -m[1])
-            names = ", ".join(m[2][0] for m in mobs[:3]) + (
-                f" +{len(mobs) - 3} more" if len(mobs) > 3 else "")
+            # new raids: some creatures only have an id in the data, no name yet
+            shown = [m[2][0] for m in mobs if m[2][0]][:3]
+            if shown:
+                names = ", ".join(shown) + (
+                    f" +{len(mobs) - len(shown)} more" if len(mobs) > len(shown) else "")
+            else:
+                names = ("a creature with no name in the data yet" if len(mobs) == 1
+                         else f"{len(mobs)} creatures with no name in the data yet")
             for npc, _, _ in mobs[:1]:
                 note = self._sample(f"c{npc}", item_id)
                 if note:

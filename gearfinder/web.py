@@ -33,7 +33,7 @@ from . import wowsims as W
 from . import enchants as E
 from . import hosted as H
 from .config import Config, app_mode, save_keys
-from .foreverdb import RAID_NAMES, ForeverDB, update as update_fdb
+from .foreverdb import FORMAT as FDB_FORMAT, RAID_NAMES, ForeverDB, update as update_fdb
 
 STATIC = Path(__file__).parent / "static"
 # hosted mode: who the request in this thread is from ({"id", "name", "admin"})
@@ -93,6 +93,33 @@ class App:
         if W.stale_version(self.sim_path):
             threading.Thread(target=self._refresh_stale_wowsims, daemon=True,
                              name="wowsims-refresh").start()
+        self.fdb_refreshing = False
+        if self._fdb_stale():
+            self.fdb_refreshing = True
+            threading.Thread(target=self._refresh_stale_fdb, daemon=True,
+                             name="foreverdb-refresh").start()
+
+    def _fdb_stale(self) -> bool:
+        """ForeverDB saved by an older version of this app, which kept less of it."""
+        if not self.fdb_path.exists():
+            return False
+        try:
+            return self.fdb.format != FDB_FORMAT
+        except Exception:  # noqa: BLE001 - unreadable: Download ForeverDB still works
+            return False
+
+    def _refresh_stale_fdb(self) -> None:
+        """An update changed what's kept from ForeverDB: download it again, so nobody
+        has to press Download ForeverDB after updating. The old data is used meanwhile."""
+        try:
+            log.info("ForeverDB was saved by an older version of this app: downloading it again ...")
+            update_fdb(self.fdb_path, log=lambda m: log.info("  %s", m))
+            self._fdb = None
+            log.info("ForeverDB %s is ready.", self.fdb.build)
+        except Exception as e:  # noqa: BLE001
+            log.warning("Couldn't download ForeverDB again (%s); use Download ForeverDB on the page.", e)
+        finally:
+            self.fdb_refreshing = False
 
     def _refresh_stale_wowsims(self) -> None:
         """An update changed how WoWSims data is saved: download the same version
@@ -191,6 +218,7 @@ class App:
                 "raids": sorted(RAID_NAMES), "raids_off": self.raids_off(),
                 "wowsims": ({"version": sd.version, "specs": sd.specs} if sd else None),
                 "wowsims_updating": self.sim_refreshing,
+                "foreverdb_updating": self.fdb_refreshing,
                 "keys": self.has_keys, "keys_from": self.cfg.keys_from,
                 "config_path": self.cfg.path, "data_dir": self.cfg.data_dir, "app": app_mode(),
                 "prices": ({"source": "Forever Profiteer", "site": P.SITE}

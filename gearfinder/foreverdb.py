@@ -45,6 +45,11 @@ KEEP = ["item", "npc", "drop", "odrop", "idrop", "rew", "vend", "recipe", "rmade
         "umap", "area", "dng", "meta"]
 
 
+# Bump when slim() keeps something new, so a saved slim.json.gz from an older version is
+# downloaded again at startup (2: Forever raid bosses placed from `ind`).
+FORMAT = 2
+
+
 def _first(v):
     return v[0] if isinstance(v, list) and v else None
 
@@ -53,6 +58,7 @@ def slim(full: dict) -> dict:
     """The tables the upgrade finder needs, trimmed."""
     out = {k: full.get(k, {}) for k in KEEP}
     out["meta"] = {k: full.get("meta", {}).get(k) for k in ("build", "hash", "sources")}
+    out["meta"]["format"] = FORMAT
     # bonding only: 0 none, 1 bind on pickup, 2 on equip, 3 on use, 4 quest
     out["bond"] = {k: v[0] for k, v in full.get("iinfo", {}).items() if v}
     # quests: [races, classes, preQuestSingle, preQuestGroup, creature objectives,
@@ -74,7 +80,8 @@ def slim(full: dict) -> dict:
                 vp[it] = p
     out["vp"] = vp
     # where every creature / object that drops something lives:
-    #   instance map id (spw) when the servers know its spawn, else Forever ui map (spz / spm)
+    #   instance map id (spw) when the servers know its spawn, else the Forever raid
+    #   ForeverDB puts it in (ind -> dng area), else Forever ui map (spz / spm)
     sources = ({f"c{s}" for v in full.get("drop", {}).values() for s, *_ in v} |
                {f"o{s}" for v in full.get("odrop", {}).values() for s, *_ in v})
     sources |= {f"c{n}" for v in full.get("vend", {}).values() for n in v}
@@ -83,6 +90,11 @@ def slim(full: dict) -> dict:
         w = full.get("spw", {}).get(key)
         if w:
             loc[key] = ["map", w[0][0]]
+            continue
+        area = next((a for a in full.get("ind", {}).get(key) or ()
+                     if (_first(full.get("dng", {}).get(str(a))) in FOREVER_RAIDS)), None)
+        if area is not None:
+            loc[key] = ["dng", area]
             continue
         ui = full.get("spz", {}).get(key) or full.get("spm", {}).get(key)
         if ui:
@@ -197,6 +209,10 @@ class ForeverDB:
             return cls(json.load(f))
 
     @property
+    def format(self) -> int:
+        return self.t("meta").get("format") or 1
+
+    @property
     def build(self) -> str:
         return self.d.get("meta", {}).get("build") or "?"
 
@@ -237,6 +253,9 @@ class ForeverDB:
         if not loc:
             return "unknown", "location unknown"
         kind, v = loc
+        if kind == "dng":
+            name = _first(self.t("dng").get(str(v))) or f"instance {v}"
+            return ("raid" if name in RAID_NAMES else "dungeon"), name
         if kind == "map":
             if v in INSTANCES:
                 name, k = INSTANCES[v]

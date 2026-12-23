@@ -237,6 +237,33 @@ class Sources(unittest.TestCase):
         self.assertEqual((src.instance_kind, src.instance), ("dungeon", "Lower Blackrock Spire"))
         self.assertAlmostEqual(src.hours, self.s.dungeon_hours * self.s.dungeon_share / p_run)
 
+    def test_forever_raid_bosses_placed_from_ind(self):
+        import copy
+        from gearfinder.foreverdb import FORMAT, slim
+        full = {"drop": {"3": [[250081, 600], [253861, 400]]},
+                "npc": {"250081": ["Vaelorian", "The Sightless", None, None, 3]},
+                "ind": {"c250081": [16597], "c253861": [16597], "c999": [16667]},
+                "dng": {"16597": ["Hyjal Summit", 616, [2482]],
+                        "16667": ["The Shaper's Terrace", 490, [1449]]},
+                "spw": {}, "meta": {"build": "2026-12-23"}}
+        sl = slim(full)
+        self.assertEqual(sl["meta"]["format"], FORMAT)
+        self.assertEqual(sl["loc"]["c250081"], ["dng", 16597])
+        d = copy.deepcopy(FDB)
+        d["drop"]["3"] = full["drop"]["3"]
+        d["npc"]["250081"] = full["npc"]["250081"]
+        d["npc"]["253861"] = [None, None, None, None, None]     # only an id so far
+        d["loc"].update({k: sl["loc"][k] for k in ("c250081", "c253861")})
+        d["dng"] = full["dng"]
+        fdb = ForeverDB(d)
+        self.assertEqual(fdb.location("c250081"), ("raid", "Hyjal Summit"))
+        src = U.SourceFinder(fdb, self.char, self.market, self.s).find(3)[0]
+        self.assertEqual((src.instance_kind, src.instance), ("raid", "Hyjal Summit"))
+        self.assertEqual(src.where, "Hyjal Summit: Vaelorian +1 more")
+        d["drop"]["3"] = [[253861, 400]]
+        src = U.SourceFinder(ForeverDB(d), self.char, self.market, self.s).find(3)[0]
+        self.assertIn("no name in the data yet", src.where)
+
     def test_vendor_paid_in_reals(self):
         import copy
         d = copy.deepcopy(FDB)

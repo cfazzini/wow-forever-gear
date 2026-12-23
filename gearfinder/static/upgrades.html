@@ -604,7 +604,7 @@ async function loadStatus() {
   status = await api("/api/status");
   const pills = [];
   pills.push(status.foreverdb
-    ? `<span class="pill ${status.foreverdb.age_days > 14 ? "warn" : ""}">Item sources: ForeverDB ${esc(status.foreverdb.build)}</span>`
+    ? `<span class="pill ${status.foreverdb.age_days > 14 ? "warn" : ""}">Item sources: ForeverDB ${esc(status.foreverdb.build)}${status.foreverdb_updating ? " (downloading the newest…)" : ""}</span>`
     : `<span class="pill warn">Item sources not downloaded</span>`);
   pills.push(status.prices
     ? `<span class="pill">AH prices: <a href="${esc(status.prices.site)}" target="_blank" rel="noopener" style="color:inherit">${esc(status.prices.source)}</a></span>`

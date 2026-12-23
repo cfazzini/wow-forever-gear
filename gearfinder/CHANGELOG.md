@@ -4,6 +4,12 @@ The site shows this list under "What's new". Newest first; each version is
 `## VERSION — DATE`, then one line per change. Lines starting "Admins:" are only shown
 to the site's admins.
 
+## 1.18.0 — 2026-12-22
+- Hyjal Summit and The Barrow Deeps loot is listed under the boss that drops it, such as Vaelorian or Bandalar, Summit Guardian, with its drop chance per run. Before, most of it showed no source.
+- Some creatures in these raids only have an id in the data so far. Their loot is still listed, as "creatures with no name in the data yet".
+- If you turned these raids off under Filters → Raids in the game, tick them again to see their loot.
+- Admins: the site downloads ForeverDB again by itself the first time it starts after this update. Until it finishes, the item sources pill says "downloading the newest…".
+
 ## 1.17.1 — 2026-12-22
 - Fixed: the addon counted 0 Tarnished Undermine Reals, because WoW Forever keeps them in the Currency tab, not the bags. The addon (version 1.2.1) now reads the Currency tab. Reinstall it, then /reload.
 
