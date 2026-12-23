@@ -17,6 +17,7 @@ INFO = {
     "7": {"n": "Druid Only Helm", "t": 1, "q": 3, "lvl": 60, "ca": [11], "st": {"3": 50}},
     "8": {"n": "Too High", "t": 1, "q": 3, "lvl": 70, "st": {"3": 50}},
     "9": {"n": "Deadly Scope", "t": 14, "q": 2, "lvl": 50, "wd": 7},
+    "10": {"n": "Enchant Weapon - Revelation", "t": 13, "q": 2, "lvl": 28, "fx": 1},
 }
 SD = SimpleNamespace(enchant_info=INFO)
 CASTER = {"SPELL_POWER": 1.0, "INTELLECT": 0.4}
@@ -32,9 +33,10 @@ class EnchantTest(unittest.TestCase):
         staff = G.Item(1, "Staff", kind="TWO_HAND", item_class=2, subclass=10)
         rod = G.Item(2, "Rod", kind="ONE_HAND", item_class=2, subclass=4)
         self.assertEqual(names(E.options(SD, "MAIN_HAND", staff, 11, 60, CASTER)),
-                         ["Enchant 2H Weapon - Spellblasting", "Enchant Weapon - Spell Power"])
+                         ["Enchant 2H Weapon - Spellblasting", "Enchant Weapon - Spell Power",
+                          "Enchant Weapon - Revelation"])
         self.assertEqual(names(E.options(SD, "MAIN_HAND", rod, 11, 60, CASTER)),
-                         ["Enchant Weapon - Spell Power"])
+                         ["Enchant Weapon - Spell Power", "Enchant Weapon - Revelation"])
         shield = G.Item(3, "Shield", kind="OFF_HAND", item_class=4, subclass=6)
         orb = G.Item(4, "Orb", kind="OFF_HAND", item_class=4, subclass=0)
         self.assertEqual(names(E.options(SD, "OFF_HAND", shield, 2, 60, {"STAMINA": 1})),
@@ -46,6 +48,14 @@ class EnchantTest(unittest.TestCase):
         sword = G.Item(5, "Sword", kind="ONE_HAND", item_class=2, subclass=7)
         self.assertIn("Enchant Weapon - Crusader", names(E.options(SD, "MAIN_HAND", sword, 1, 60, MELEE)))
         self.assertNotIn("Enchant Weapon - Crusader", names(E.options(SD, "MAIN_HAND", sword, 11, 60, CASTER)))
+
+    def test_spell_procs_for_casters(self):
+        staff = G.Item(1, "Staff", kind="TWO_HAND", item_class=2, subclass=10)
+        rev = "Enchant Weapon - Revelation"
+        opts = E.options(SD, "MAIN_HAND", staff, 11, 60, CASTER)
+        self.assertIn(rev, names(opts))
+        self.assertIn("+100% crit chance", next(o for o in opts if o["name"] == rev)["text"])
+        self.assertNotIn(rev, names(E.options(SD, "MAIN_HAND", staff, 1, 60, MELEE)))
 
     def test_class_level_and_extra_slots(self):
         helm = G.Item(6, "Helm", kind="HEAD")

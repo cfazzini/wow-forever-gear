@@ -4,6 +4,9 @@ The site shows this list under "What's new". Newest first; each version is
 `## VERSION — DATE`, then one line per change. Lines starting "Admins:" are only shown
 to the site's admins.
 
+## 1.19.1 — 2026-12-23
+- Fixed: the Enchants tab never offered Revelation or Insight to casters and healers. They're WoW Forever's spell-proc weapon enchants, and like Crusader they were only offered to melee and hunters. Each now also says what it does, instead of "chance on hit or special effect".
+
 ## 1.19.0 — 2026-12-23
 - Enchant the gear in your plan: when your plan has items, the Enchants tab (under Evaluate) asks which gear to enchant, "With your plan" or "Without your plan". With your plan, it enchants the Best gear on your gear sheet, and each plan item is marked "in your plan".
 - The enchants fit the plan item, such as two-handed weapon enchants for a planned staff, and "Sim every option" and "Sim my picks" sim them on that gear.

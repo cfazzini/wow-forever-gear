@@ -14,6 +14,16 @@ TWO_HAND, SHIELD, OFF_HAND = 1, 2, 5          # WoWSims' enchantType
 ENCHANTING = 333
 SCOPE_WEAPONS = {2, 3, 18}                     # bows, guns, crossbows
 
+# WoW Forever's weapon enchants whose effect helps spellcasters, not melee (WoWSims only
+# says they have an effect): name -> what it does, from the formula's text in ForeverDB
+CASTER_EFFECTS = {
+    "Enchant Weapon - Revelation": "chance when a spell doesn't crit: your next spell "
+                                   "gets +100% crit chance",
+    "Enchant Weapon - Insight": "chance when you cast a spell: +100% Spirit for 10 sec",
+}
+CASTER_STATS = ("SPELL_POWER", "SPELL_DAMAGE_DONE", "SPELL_HEALING_DONE", "INTELLECT",
+                "MANA_REGENERATION")
+
 
 def enchant_stats(row: dict) -> dict[str, float]:
     out: dict[str, float] = {}
@@ -62,7 +72,7 @@ def describe(row: dict) -> str:
     if row.get("wd"):
         parts.append(f"+{row['wd']} weapon damage")
     if row.get("fx") and not parts:
-        parts.append("chance on hit or special effect")
+        parts.append(CASTER_EFFECTS.get(row.get("n"), "chance on hit or special effect"))
     return ", ".join(parts) or "no stats"
 
 
@@ -89,10 +99,13 @@ def options(sd: W.SimData, slot: str, item: G.Item, cls_id: int, level: int,
             seen_names[row["n"]] = opt
     opts = sorted(seen_names.values(), key=lambda o: (-o["points"], -o["quality"]))
     scored = [o for o in opts if o["points"] > 0][:keep]
-    # on-hit effects (Crusader, Fiery Weapon...) are for melee and hunters
+    # on-hit effects (Crusader, Fiery Weapon...) are for melee and hunters; spell
+    # procs (Revelation, Insight) for casters and healers
     physical = any(weights.get(k, 0) > 0 for k in ("ATTACK_POWER", "STRENGTH", "AGILITY",
                                                   "RANGED_ATTACK_POWER", "FERAL_ATTACK_POWER"))
-    effects = [o for o in opts if o["points"] <= 0 and o["effect"] and physical]
+    caster = any(weights.get(k, 0) > 0 for k in CASTER_STATS)
+    effects = [o for o in opts if o["points"] <= 0 and o["effect"]
+               and (caster if o["name"] in CASTER_EFFECTS else physical)]
     effects.sort(key=lambda o: -o["quality"])
     return scored + effects[:3]
 
