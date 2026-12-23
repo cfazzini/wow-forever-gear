@@ -1165,6 +1165,33 @@ class App:
         out["based_on"] = based_on
         return out
 
+    def _page_gear(self, char, owned: list, gear: dict) -> dict:
+        """{slot: gear.Item} for gear the page sends ({slot: item dict with id, name,
+        kind, enchant}): the real items, with their enchant and random suffix, where you
+        own them, else the item as ForeverDB knows it (a plan item you don't have yet)."""
+        mine = [it for it in char.gear.values() if it is not None] + list(owned or [])
+        out = {}
+        main = gear.get("MAIN_HAND") if isinstance(gear.get("MAIN_HAND"), dict) else None
+        for sl in G.SLOTS:
+            d = gear.get(sl)
+            if not isinstance(d, dict) or not str(d.get("id") or "").isdigit():
+                continue
+            if sl == "OFF_HAND" and main and main.get("kind") == "TWO_HAND":
+                continue
+            iid, ench = int(d["id"]), int(d.get("enchant") or 0)
+            same = [it for it in mine if it.id == iid]
+            it = next((x for x in same if (x.enchant or 0) == ench), same[0] if same else None)
+            if it is None:
+                row = self.fdb.item(iid) or []
+                cls = d.get("item_class", row[4] if len(row) > 4 else -1)
+                sub = d.get("subclass", row[5] if len(row) > 5 else -1)
+                it = G.Item(id=iid, name=str(d.get("name") or (row[0] if row else "") or ""),
+                            kind=str(d.get("kind") or ""), enchant=ench, where="plan",
+                            item_class=int(cls if cls is not None else -1),
+                            subclass=int(sub if sub is not None else -1))
+            out[sl] = it
+        return out
+
     def sim_gear(self, slug: str, role: str | None, over: dict, metric: str | None,
                  gear: dict) -> dict:
         """Sim exactly the gear the page's gear sheet shows ({slot: item dict with id,
@@ -1268,7 +1295,12 @@ class App:
                 out.append((sl, it, opts))
         return out
 
-    def _enchant_base(self, slug, char, res, metric):
+    def _enchant_base(self, slug, char, res, metric, gear=None):
+        if isinstance(gear, dict) and gear:
+            owned = list(res.get("_pool") or []) + list(self._owned.get(slug) or [])
+            base = self._page_gear(char, owned, gear)
+            if base:
+                return base, "the Best gear on your gear sheet, your plan included"
         info = res["sim_info"]
         spec = info.get("spec") if info.get("available") and not info.get("reason") else None
         if spec:
@@ -1279,13 +1311,15 @@ class App:
         return ({sl: it for sl, it in char.gear.items() if it is not None},
                 "what you're wearing")
 
-    def enchants(self, slug: str, role: str | None, over: dict, metric: str | None) -> dict:
-        """Each piece of your gear: its enchant now, the enchants worth considering
+    def enchants(self, slug: str, role: str | None, over: dict, metric: str | None,
+                 gear: dict | None = None) -> dict:
+        """Each piece of your gear (or the gear the page sends, such as the gear sheet's
+        Best view with your plan): its enchant now, the enchants worth considering
         (by stat weights), and how you'd get each one and what it costs."""
         raw, char, res = self._find(slug, role, over, False)
         res.pop("_gear", None)
+        base, based_on = self._enchant_base(slug, char, res, metric, gear)
         res.pop("_pool", None)
-        base, based_on = self._enchant_base(slug, char, res, metric)
         weights = res["weights"]
         s = self._settings(over)
         market = U.Market(self.profiteer)
@@ -1328,12 +1362,16 @@ class App:
                 "spec_label": info.get("spec_label"), "prices": market.available}
 
     def sim_enchants(self, slug: str, role: str | None, over: dict, metric: str | None,
-                     choices: dict | None) -> dict:
+                     choices: dict | None, gear: dict | None = None) -> dict:
         """With no choices: sim every enchant option on its own, slot by slot (and what
         your current enchant is worth). With {slot: enchant id}: sim them together, added
-        one at a time."""
+        one at a time. gear: the gear to enchant, as the page sends it (else the last
+        full sim's pick, or what you wear)."""
         raw, char, rows, spec, metric, iters, base, based_on = self._sim_prep(slug, role, over, metric)
         _, _, res = self._find(slug, role, over, False)
+        if isinstance(gear, dict) and gear:
+            base, based_on = self._enchant_base(slug, char, res, metric, gear)
+        res.pop("_pool", None)
         weights = res["weights"]
         sd = self.simdata
         work = self._enchant_slots(char, base, weights)
@@ -1871,11 +1909,13 @@ def route(app: App, method: str, url: str, body: dict | None = None) -> tuple[in
     if path == "/api/sim_item":
         return _call(lambda: app.run(app.sim_item, *sim_args(), int(body.get("item_id") or 0)))
     if path == "/api/enchants":
-        return _call(lambda: app.run(app.enchants, *sim_args()))
+        gear = body.get("gear") if isinstance(body.get("gear"), dict) else None
+        return _call(lambda: app.run(app.enchants, *sim_args(), gear))
     if path == "/api/enchant_sim":
         ch = body.get("choices")
+        gear = body.get("gear") if isinstance(body.get("gear"), dict) else None
         return _call(lambda: app.run(app.sim_enchants, *sim_args(),
-                                     ch if isinstance(ch, dict) else None))
+                                     ch if isinstance(ch, dict) else None, gear))
     if path == "/api/keys":
         return _call(lambda: app.set_keys(str(body.get("client_id") or ""),
                                           str(body.get("client_secret") or ""),

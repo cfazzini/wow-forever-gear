@@ -4,6 +4,10 @@ The site shows this list under "What's new". Newest first; each version is
 `## VERSION — DATE`, then one line per change. Lines starting "Admins:" are only shown
 to the site's admins.
 
+## 1.19.0 — 2026-12-23
+- Enchant the gear in your plan: when your plan has items, the Enchants tab (under Evaluate) asks which gear to enchant, "With your plan" or "Without your plan". With your plan, it enchants the Best gear on your gear sheet, and each plan item is marked "in your plan".
+- The enchants fit the plan item, such as two-handed weapon enchants for a planned staff, and "Sim every option" and "Sim my picks" sim them on that gear.
+
 ## 1.18.0 — 2026-12-22
 - Hyjal Summit and The Barrow Deeps loot is listed under the boss that drops it, such as Vaelorian or Bandalar, Summit Guardian, with its drop chance per run. Before, most of it showed no source.
 - Some creatures in these raids only have an id in the data so far. Their loot is still listed, as "creatures with no name in the data yet".

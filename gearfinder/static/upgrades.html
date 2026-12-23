@@ -157,6 +157,7 @@
   .doll .mid .st { display: flex; justify-content: space-between; gap: 6px; }
   .doll .mid .st b { font-variant-numeric: tabular-nums; }
   .doll .mid .d { font-size: 11px; margin-left: 3px; }
+  .plan-tag { color: #5aa9ff; }
   .side .viewseg { display: flex; flex-wrap: wrap; margin-bottom: 8px; }
   .specset { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; font-size: 12px; }
   .specset select { flex: 1; min-width: 0; font-size: 12px; padding: 3px 6px; }
@@ -1973,16 +1974,35 @@ async function runWeapons() {
 // -- enchants: what each piece could take, simmed, and a plan of picks ---------------------
 let ench = null, enchFor = null, enchSim = null, enchPlan = null;
 const enchKey = () => `${state.slug}|${data.role}`;
+// which gear to enchant: the gear sheet's Best view (best owned + your plan), or without
+// the plan the server's usual pick (the last full sim's gear, else what you wear)
+function enchView() {
+  const best = sheetViews().find((v) => v.id === "best");
+  return state.enchOn === "worn" || !best || !planRows().length ? null : best;
+}
+function enchGear() {
+  const v = enchView();
+  if (!v) return null;
+  const gear = {};
+  for (const sl of G_ALL) if (v.gear[sl]) {
+    const it = v.gear[sl];
+    gear[sl] = {id: it.id, name: it.name, kind: it.kind, enchant: it.enchant || 0,
+                item_class: it.item_class, subclass: it.subclass};
+  }
+  return gear;
+}
+const enchFor_ = () => { const v = enchView(); return enchKey() + "|" + (v ? gearSig(v.gear) : "worn"); };
 function enchChoices() { state.enchPicks = state.enchPicks || {}; return state.enchPicks[enchKey()] || (state.enchPicks[enchKey()] = {}); }
 
 async function loadEnchants(force) {
   const el = $("evBody");
-  if (!force && ench && enchFor === enchKey()) { enchTab(); return; }
+  if (!force && ench && enchFor === enchFor_()) { enchTab(); return; }
   el.innerHTML = `<div class="card muted">Looking up enchants and pricing their materials ...</div>`;
   setLoading(true, "Looking up enchants ...");
   try {
-    ench = await api("/api/enchants", POST({slug: state.slug, role: state.role || "", metric: state.metric || "", settings: filterSettings()}));
-    enchFor = enchKey(); enchSim = null; enchPlan = null;
+    const gear = enchGear();
+    ench = await api("/api/enchants", POST({slug: state.slug, role: state.role || "", metric: state.metric || "", settings: filterSettings(), ...(gear ? {gear} : {})}));
+    enchFor = enchFor_(); enchSim = null; enchPlan = null;
     enchTab();
   } catch (e) { el.innerHTML = `<div class="card muted">${esc(e.message)}</div>`; }
   finally { setLoading(false); }
@@ -1994,6 +2014,8 @@ async function runEnchantSim(plan) {
   try {
     const body = {slug: state.slug, role: state.role || "", metric: state.metric || "", settings: filterSettings()};
     if (plan) body.choices = enchChoices();
+    const gear = enchGear();
+    if (gear) body.gear = gear;
     const r = await api("/api/enchant_sim", POST(body));
     if (plan) enchPlan = r; else enchSim = r;
     enchTab();
@@ -2024,8 +2046,12 @@ function enchTab() {
     const w = enchSim.current_worth[s.slot];
     return s.current && w != null ? ` <span class="muted small">· worth ${sg(w)} ${esc(lab)} now</span>` : "";
   };
-  const p = enchPlan;
-  el.innerHTML = `<div class="enchbar">
+  const p = enchPlan, onBest = !!enchView(), nPlan = planRows().length;
+  el.innerHTML = `${nPlan && sheetViews().some((v) => v.id === "best") ? `<div class="row" style="margin-bottom:10px;gap:8px"><span class="small">Enchant:</span>
+      <div class="seg" role="group" aria-label="Which gear to enchant" id="enchOn">
+        <button data-on="best" aria-pressed="${onBest}" title="The Best view on your gear sheet: your best gear and the items in your plan">With your plan (${nPlan} item${nPlan === 1 ? "" : "s"})</button>
+        <button data-on="worn" aria-pressed="${!onBest}">Without your plan</button></div></div>` : ""}
+    <div class="enchbar">
       <div class="row"><b>Enchant plan</b>
         <span class="small muted">${picked.length ? `${picked.length} picked · ~${gold(cost)} in materials or items · ${hours(hrs)} · +${+pts.toFixed(1)} pts` : "pick enchants below (the circle in each row)"}</span>
         <span class="grow"></span>
@@ -2041,7 +2067,7 @@ function enchTab() {
       everything else unchanged, so it counts procs, school damage and caps. Costs are materials at Forever Profiteer prices
       (plus a tip, if an enchanter does it) or the item that applies it.</p>
     ${ench.slots.map((s) => `<div class="card ench">
-      <div class="head"><b>${esc(s.slot_name)}</b> ${itemName(s.item, s.slot)}
+      <div class="head"><b>${esc(s.slot_name)}</b> ${itemName(s.item, s.slot)}${s.item.where === "plan" ? ' <span class="small plan-tag">in your plan</span>' : ""}
         <span class="small">now: ${s.current ? `<span class="have">${esc(s.current.name)}</span> <span class="muted">(${esc(s.current.text)})</span>` : '<span class="muted">no enchant</span>'}${simLine(s)}</span></div>
       <table style="table-layout:fixed"><colgroup><col style="width:34px"><col style="width:30%"><col style="width:64px">${enchSim ? '<col style="width:84px">' : ""}<col><col style="width:84px"><col style="width:74px"></colgroup>
       <thead><tr><th></th><th>Enchant</th><th class="num">Points</th>${enchSim ? `<th class="num">${esc(lab)} (sim)</th>` : ""}<th>How to get it</th><th class="num">Cost</th><th class="num">Effort</th></tr></thead><tbody>
@@ -2075,6 +2101,10 @@ function enchTab() {
     }
     save(); enchPlan = null; planResult = null; enchTab();
   };
+  el.querySelectorAll("#enchOn button").forEach((b) => b.onclick = () => {
+    if ((b.dataset.on === "worn") === (state.enchOn === "worn")) return;
+    state.enchOn = b.dataset.on; save(); planResult = null; loadEnchants();
+  });
   if ($("enchSimAll")) $("enchSimAll").onclick = () => runEnchantSim(false);
   if ($("enchSimPlan")) $("enchSimPlan").onclick = () => runEnchantSim(true);
 }
