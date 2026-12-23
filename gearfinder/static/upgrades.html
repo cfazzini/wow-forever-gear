@@ -583,8 +583,15 @@ async function request(url, opts) {
     const r = await b.call(opts.method || "GET", url, opts.body || "");
     return {ok: r.status >= 200 && r.status < 300, status: r.status, body: r.body || {}};
   }
-  const r = await fetch(url, opts);
-  return {ok: r.ok, status: r.status, body: await r.json().catch(() => ({error: `HTTP ${r.status}`}))};
+  let r = await fetch(url, opts);
+  let body = await r.json().catch(() => ({error: `HTTP ${r.status}`}));
+  // a long job (sims) is answered "still running" before the shared site's proxy
+  // would give up on it: ask for the answer until it's ready
+  while (r.status === 202 && body.pending) {
+    r = await fetch(`/api/pending?id=${encodeURIComponent(body.pending)}`);
+    body = await r.json().catch(() => ({error: `HTTP ${r.status}`}));
+  }
+  return {ok: r.ok, status: r.status, body};
 }
 async function api(url, opts) {
   // the server does one heavy job at a time: when it's busy, wait for it (up to

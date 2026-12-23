@@ -4,6 +4,9 @@ The site shows this list under "What's new". Newest first; each version is
 `## VERSION — DATE`, then one line per change. Lines starting "Admins:" are only shown
 to the site's admins.
 
+## 1.19.2 — 2026-12-23
+- Fixed: long jobs, such as "Compare weapons in WoWSims", sometimes failed with "HTTP 524" on the shared site, because the connection gave up after 100 seconds. The site now says it's still working every 45 seconds, and the page waits for the answer.
+
 ## 1.19.1 — 2026-12-23
 - Fixed: the Enchants tab never offered Revelation or Insight to casters and healers. They're WoW Forever's spell-proc weapon enchants, and like Crusader they were only offered to melee and hunters. Each now also says what it does, instead of "chance on hit or special effect".
 

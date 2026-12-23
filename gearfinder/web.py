@@ -1983,8 +1983,63 @@ def _admin_only(path: str) -> bool:
 MAX_BODY = 4 * 1024 * 1024
 
 
+# Cloudflare (the shared site's tunnel) gives up on a request after 100 s with a 524.
+# A request still running after LONG_WAIT seconds is answered 202 {"pending": id}, and
+# the page asks GET /api/pending?id= for the answer, each ask waiting LONG_WAIT again.
+LONG_WAIT = 45.0
+PENDING_KEEP = 600.0          # an answer nobody came back for is dropped after this
+
+
+class _Pending:
+    """Requests still running past LONG_WAIT, by id."""
+
+    def __init__(self):
+        self.jobs: dict[str, dict] = {}
+        self.lock = threading.Lock()
+
+    def start(self, fn, user: dict | None) -> dict:
+        job = {"done": threading.Event(), "out": None, "err": None,
+               "user": (user or {}).get("id"), "t": time.monotonic()}
+
+        def work():
+            _ctx.user = user
+            try:
+                job["out"] = fn()
+            except BaseException as e:  # noqa: BLE001 - handed to whoever collects it
+                job["err"] = e
+            finally:
+                _ctx.user = None
+                job["t"] = time.monotonic()
+                job["done"].set()
+        threading.Thread(target=work, daemon=True, name="request").start()
+        return job
+
+    def park(self, job: dict) -> str:
+        import secrets
+        jid = secrets.token_urlsafe(12)
+        with self.lock:
+            now = time.monotonic()
+            for k in [k for k, j in self.jobs.items()
+                      if j["done"].is_set() and now - j["t"] > PENDING_KEEP]:
+                del self.jobs[k]
+            self.jobs[jid] = job
+        return jid
+
+    def get(self, jid: str, user: dict | None) -> dict | None:
+        with self.lock:
+            job = self.jobs.get(jid)
+        if job is None or job["user"] != (user or {}).get("id"):
+            return None
+        return job
+
+    def drop(self, jid: str) -> None:
+        with self.lock:
+            self.jobs.pop(jid, None)
+
+
 def make_handler(app: App):
     hosted = app.users is not None
+    pending = _Pending()
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt, *args):  # our own request log is below
@@ -2002,7 +2057,7 @@ def make_handler(app: App):
                 path = H.INVITE_PATH + "<invite>"          # never log invite tokens
             took = time.monotonic() - getattr(self, "_t0", time.monotonic())
             err = body.get("error") if isinstance(body, dict) else None
-            quiet = path.startswith(("/api/progress", "/healthz", "/api/worker/"))
+            quiet = path.startswith(("/api/progress", "/api/pending", "/healthz", "/api/worker/"))
             level = (logging.DEBUG if quiet and code < 400 else logging.ERROR if code >= 500
                      else logging.WARNING if code in (401, 403, 413) else logging.INFO)
             log.log(level, "%s %s %s %s -> %d %.2fs%s", _who(), self._client(), self.command,
@@ -2129,7 +2184,31 @@ def make_handler(app: App):
             if path == "/addon.zip":
                 return self._send(200, _addon_zip(), "application/zip",
                                   {"Content-Disposition": 'attachment; filename="GearFinderSync.zip"'})
-            self._send(*route(app, "GET", self.path))
+            if path == "/api/pending":
+                return self._collect(parse_qs(urlparse(self.path).query).get("id", [""])[-1])
+            self._routed(lambda: route(app, "GET", self.path))
+
+        def _routed(self, fn):
+            """Answer fn() (a route() call) when it's done, or after LONG_WAIT seconds
+            with 202 {"pending": id} while it carries on."""
+            job = pending.start(fn, current_user())
+            if job["done"].wait(LONG_WAIT):
+                return self._finish(job)
+            self._send(202, {"pending": pending.park(job)})
+
+        def _collect(self, jid: str):
+            job = pending.get(jid, current_user())
+            if job is None:
+                return self._send(404, {"error": "That request's answer is gone; try again."})
+            if not job["done"].wait(LONG_WAIT):
+                return self._send(202, {"pending": jid})
+            pending.drop(jid)
+            self._finish(job)
+
+        def _finish(self, job):
+            if job["err"] is not None:
+                raise job["err"]
+            self._send(*job["out"])
 
         def do_POST(self):
             self._t0 = time.monotonic()
@@ -2166,7 +2245,7 @@ def make_handler(app: App):
             except (json.JSONDecodeError, UnicodeDecodeError):
                 body = {}
             try:
-                self._send(*route(app, "POST", self.path, body))
+                self._routed(lambda: route(app, "POST", self.path, body))
             except _Quit:
                 self._send(200, {"ok": True})
                 # shut down from another thread: serve_forever() is waiting on this one
