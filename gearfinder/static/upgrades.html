@@ -302,6 +302,10 @@
         border: 1px solid #5d6476; border-radius: 6px; padding: 9px 11px; font-size: 13px; line-height: 1.4; box-shadow: 0 6px 24px #000a; }
   .tip .t-name { font-size: 15px; font-weight: 600; }
   .tip .t-row { display: flex; justify-content: space-between; gap: 18px; }
+  .tip .t-r { color: #ff4040; }
+  .reptag { display: inline-block; margin-left: 6px; padding: 0 5px; border-radius: 3px; font-size: 11px;
+    border: 1px solid #5c4a24; color: #e0b050; white-space: nowrap; vertical-align: 1px; }
+  .reptag.ok { border-color: #284d2f; color: var(--good); }
   .tip .t-y { color: #ffd100; } .tip .t-g { color: #1eff00; } .tip .t-m { color: #9aa3ae; }
   .tip hr { border: none; border-top: 1px solid #343a48; margin: 6px 0; }
   .itn { cursor: help; }
@@ -536,7 +540,14 @@ const whUrl = (id) => WOWHEAD + encodeURIComponent(id);
 function itemName(it, slot) {
   TIP_ITEMS[it.id] = it;
   return `<a class="itn q-${esc(it.quality)}" href="${whUrl(it.id)}" target="_blank" rel="noopener noreferrer"
-    data-tip="${it.id}" data-slot="${esc(slot || "")}">${esc(it.name)}</a>`;
+    data-tip="${it.id}" data-slot="${esc(slot || "")}">${esc(it.name)}</a>${repTag(it)}`;
+}
+// "Honored · Argent Dawn": the reputation an item needs to buy and wear
+function repTag(it) {
+  const r = it && it.req_rep;
+  if (!r) return "";
+  const you = r.met ? "you have it" : r.you ? `you're ${r.you}` : "you haven't met them";
+  return `<span class="reptag ${r.met ? "ok" : ""}" title="Requires ${esc(r.faction)} - ${esc(r.standing)} (${esc(you)})">${r.met ? "✓ " : ""}${esc(r.standing)} · ${esc(r.faction)}</span>`;
 }
 // a small "Wowhead ↗" link for places that show a name without the full item
 const whLink = (id) => id ? `<a class="wh" href="${whUrl(id)}" target="_blank" rel="noopener noreferrer" title="Open on Wowhead">Wowhead ↗</a>` : "";
@@ -1755,7 +1766,9 @@ function tipItem(it) {
     ${it.level ? `<div class="t-y">Item Level ${it.level}</div>` : ""}
     <div class="t-row"><span>${esc(KIND_NAMES[it.kind] || it.kind || "")}</span></div>
     ${lines.join("")}
-    ${it.req_level ? `<div>Requires Level ${it.req_level}</div>` : ""}`;
+    ${it.req_level ? `<div>Requires Level ${it.req_level}</div>` : ""}
+    ${it.req_rep ? `<div class="${it.req_rep.met ? "" : "t-r"}">Requires ${esc(it.req_rep.faction)} - ${esc(it.req_rep.standing)}</div>
+      ${it.req_rep.met ? "" : `<div class="t-m">${it.req_rep.you ? `You're ${esc(it.req_rep.you)}` : "You haven't met them"}</div>`}` : ""}`;
 }
 
 function showSlotTip(sl, el) {

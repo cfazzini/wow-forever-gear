@@ -194,6 +194,45 @@ def npc_place(name: str | None) -> str | None:
     return NPC_PLACES.get(name)
 
 
+def rep_requirement(fdb: ForeverDB, char, item_id) -> dict | None:
+    """The reputation an item needs to buy and wear ("Requires <faction> - <standing>"):
+    {"faction", "standing", "met", "you"} (you: your standing, None when you haven't met
+    them), or None when it needs none."""
+    it = fdb.item(item_id) or []
+    fac, need = (it[12] if len(it) > 12 else None), (it[13] if len(it) > 13 else None)
+    if not fac or not need or not 0 <= int(need) < len(STANDINGS):
+        return None
+    fac, need = int(fac), int(need)
+    have = char.reps.get(fac) if char else None
+    name = ((char.rep_names.get(fac) if char else None) or fdb.t("rfac").get(str(fac))
+            or f"faction {fac}")
+    return {"faction": name, "standing": STANDINGS[need],
+            "met": have is not None and have >= need,
+            "you": STANDINGS[min(have, 7)] if have is not None else None}
+
+
+def tag_reps(obj, fdb: ForeverDB, char) -> None:
+    """Add "req_rep" (rep_requirement) to every item dict in a page response."""
+    seen: dict[int, dict | None] = {}
+
+    def walk(x):
+        if isinstance(x, dict):
+            iid = x.get("id")
+            if isinstance(iid, int) and "name" in x and ("kind" in x or "quality" in x):
+                if iid not in seen:
+                    seen[iid] = rep_requirement(fdb, char, iid)
+                if seen[iid]:
+                    x["req_rep"] = seen[iid]
+            for v in x.values():
+                if isinstance(v, (dict, list)):
+                    walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                if isinstance(v, (dict, list)):
+                    walk(v)
+    walk(obj)
+
+
 QUALITY = {0: "POOR", 1: "COMMON", 2: "UNCOMMON", 3: "RARE", 4: "EPIC", 5: "LEGENDARY"}
 
 

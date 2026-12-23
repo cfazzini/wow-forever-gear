@@ -498,7 +498,8 @@ class SlotSearchTest(unittest.TestCase):
         self.app = web.App(C.Config(data_dir=self.tmp.name, profiteer=False))
         rows = {"1": ["Moon Ring", 3, 60, 60, 4, 0, 11], "2": ["Moon Hood", 3, 60, 60, 4, 2, 1],
                 "3": ["Moon Charm", 3, 60, 60, 4, 0, 12]}
-        self.app._fdb = SimpleNamespace(t=lambda name: rows, never_implemented=lambda iid: False)
+        self.app._fdb = SimpleNamespace(t=lambda name: rows, never_implemented=lambda iid: False,
+                                        item=lambda iid: rows.get(str(iid)))
         druid = SimpleNamespace(cls_id=11)
         self.patches = [mock.patch.object(web.U, "load_character", lambda slug, d: {"x": 1}),
                         mock.patch.object(web.U, "parse_character", lambda raw: druid),

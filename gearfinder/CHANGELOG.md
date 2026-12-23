@@ -4,6 +4,10 @@ The site shows this list under "What's new". Newest first; each version is
 `## VERSION — DATE`, then one line per change. Lines starting "Admins:" are only shown
 to the site's admins.
 
+## 1.20.0 — 2026-12-23
+- Items that need reputation say so: a tag after the item's name, such as "Honored · The Watchers", in green with a ✓ when you already have that standing. Point at the tag to see your standing now.
+- Item tooltips have the game's "Requires The Watchers - Honored" line, in red when you don't have that standing yet.
+
 ## 1.19.2 — 2026-12-23
 - Fixed: long jobs, such as "Compare weapons in WoWSims", sometimes failed with "HTTP 524" on the shared site, because the connection gave up after 100 seconds. The site now says it's still working every 45 seconds, and the page waits for the answer.
 

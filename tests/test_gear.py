@@ -237,6 +237,22 @@ class Sources(unittest.TestCase):
         self.assertEqual((src.instance_kind, src.instance), ("dungeon", "Lower Blackrock Spire"))
         self.assertAlmostEqual(src.hours, self.s.dungeon_hours * self.s.dungeon_share / p_run)
 
+    def test_rep_requirement_shown(self):
+        r = U.rep_requirement(self.fdb, self.char, 4)            # needs Honored with Friends
+        self.assertEqual(r, {"faction": "Friends", "standing": "Honored", "met": False,
+                             "you": "Friendly"})
+        self.assertIsNone(U.rep_requirement(self.fdb, self.char, 2))
+        from dataclasses import replace
+        honored = replace(self.char, reps={5: 5})
+        self.assertTrue(U.rep_requirement(self.fdb, honored, 4)["met"])
+        r = U.rep_requirement(self.fdb, self.char, 5)            # never met them
+        self.assertEqual((r["met"], r["you"]), (False, None))
+        res = {"ranked": [{"item": {"id": 4, "name": "Vendor Hat", "kind": "HEAD"}},
+                          {"item": {"id": 2, "name": "Boss Hat", "kind": "HEAD"}}]}
+        U.tag_reps(res, self.fdb, self.char)
+        self.assertEqual(res["ranked"][0]["item"]["req_rep"]["standing"], "Honored")
+        self.assertNotIn("req_rep", res["ranked"][1]["item"])
+
     def test_forever_raid_bosses_placed_from_ind(self):
         import copy
         from gearfinder.foreverdb import FORMAT, slim

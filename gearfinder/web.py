@@ -607,7 +607,10 @@ class App:
         ql = q.lower()
         out.sort(key=lambda x: (not x["usable"], x["never"], not x["name"].lower().startswith(ql),
                                 -x["ilvl"], x["name"]))
-        return {"items": out[:limit], "total": len(out)}
+        total = len(out)
+        out = out[:limit]
+        U.tag_reps(out, self.fdb, char)
+        return {"items": out, "total": total}
 
     # -- talents: builds you try out on the talents page, saved per character & spec ----
     def saved_talents(self, slug: str) -> dict:
@@ -821,10 +824,11 @@ class App:
         return raw, char, res
 
     def upgrades(self, slug: str, role: str | None, over: dict, refresh: bool) -> dict:
-        _, _, res = self._find(slug, role, over, refresh)
+        _, char, res = self._find(slug, role, over, refresh)
         res.pop("_gear", None)
         res.pop("_pool", None)
         self._add_icons(res)
+        U.tag_reps(res, self.fdb, char)
         return res
 
     # -- icons for the character sheet -----------------------------------------
@@ -1664,6 +1668,7 @@ class App:
         for iid, whi in (wh.get("items") or {}).items():
             if iid not in icons and whi.get("icon"):
                 icons[iid] = f"https://render.worldofwarcraft.com/classic-us/icons/56/{whi['icon']}.jpg"
+        U.tag_reps(slots, self.fdb, char)
         return {"url": wh["url"], "title": wh["title"], "fetched": wh["fetched"],
                 "role": role, "role_label": res["role_label"], "sets": list(wh["sets"]),
                 "slots": slots, "icons": icons, "prices": market.available}
@@ -1785,6 +1790,7 @@ class App:
         icons = self.icons({o["item"]["id"] for o in options} |
                            {x["item"]["id"] for x in skipped})
         out["icons"] = icons
+        U.tag_reps(out, self.fdb, char)
         return out
 
     def save_inventory(self, slug: str, text: str) -> dict:
